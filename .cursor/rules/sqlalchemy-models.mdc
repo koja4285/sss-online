@@ -1,0 +1,46 @@
+---
+description: DB model definition
+alwaysApply: false
+---
+# SQLAlchemy Model Patterns
+
+## Model Structure
+- All models inherit from `Base` imported from [backend/db.py](mdc:backend/db.py)
+- Use `__tablename__` with PascalCase naming (e.g., "User", "Course")
+- Column names use PascalCase to match database schema
+
+## Column Definitions
+- Primary keys: `Column("Id", BigInteger, primary_key=True, autoincrement=True)`
+- String fields: `Column("FieldName", String(length), nullable=False)`
+- Numeric fields: `Column("FieldName", SmallInteger, nullable=False)`
+- DateTime fields: `Column("FieldName", DateTime(timezone=True), server_default=func.now())`
+- Always specify `nullable` constraint explicitly
+
+## Timestamps
+- Include `created_date` with `server_default=func.now()`
+- Include `updated_date` for tracking modifications
+- Use `DateTime(timezone=True)` for timezone-aware timestamps
+- Import `func` from `sqlalchemy.sql` for server-side defaults
+
+## Relationships
+- Use proper foreign key relationships
+- Implement back-references where appropriate
+- Use `relationship()` for ORM-level relationships
+- Consider cascade options for data integrity
+
+## Enums
+- Define enums at the top of model files
+- Use integer values for database storage
+- Example: `Role(Enum): admin = 1, student = 2`
+
+## Response Models
+- Create separate Pydantic models for API responses
+- Use `CamelModel` for JSON serialization
+- Include `orm_mode = True` for SQLAlchemy compatibility
+- Define separate models for create, update, and response operations
+
+## Database Conventions
+- Table names: PascalCase (e.g., "User", "UserCourse")
+- Column names: PascalCase (e.g., "Id", "Username", "CreatedDate")
+- Foreign keys: Reference table name + "Id" (e.g., "UserId")
+- Indexes: Add appropriate indexes for frequently queried fields

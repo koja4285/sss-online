@@ -1,0 +1,17 @@
+---
+description: general backend development
+alwaysApply: false
+---
+# FastAPI Backend Development Rules
+
+## Project Structure
+This is a FastAPI backend with the following structure:
+- **Entry Point**: [backend/main.py](mdc:backend/main.py) - Main FastAPI application with middleware and router registration
+- **Configuration**: [backend/config.py](mdc:backend/config.py) - Environment-based settings using Pydantic
+- **Database**: [backend/db.py](mdc:backend/db.py) - SQLAlchemy database connection and session management
+- **Models**: [backend/models/](mdc:backend/models/) - SQLAlchemy ORM models
+- **Routers**: [backend/routers/](mdc:backend/routers/) - API endpoint definitions
+- **CRUD**: [backend/crud/](mdc:backend/crud/) - Database operation functions
+- **Authentication**: [backend/auth/](mdc:backend/auth/) - JWT authentication and password hashing
+- **Middleware**: [backend/middleware/](mdc:backend/middleware/) - Custom middleware for authentication
+- **Schemas**: [backend/schemas/](mdc:backend/schemas/) - Pydantic models for request/response validation

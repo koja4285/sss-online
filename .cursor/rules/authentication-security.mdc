@@ -1,0 +1,51 @@
+---
+alwaysApply: false
+---
+# Authentication & Security Patterns
+
+## JWT Authentication
+- JWT tokens have 120-minute expiration
+- Tokens contain user data: `{"sub": username, "role": role}`
+- Use `create_access_token()` from [backend/auth/auth.py](mdc:backend/auth/auth.py)
+- Validate tokens with `get_current_user_from_token()`
+
+## Middleware Protection
+- [backend/middleware/auth_middleware.py](mdc:backend/middleware/auth_middleware.py) automatically protects all routes
+- Public paths (no authentication required):
+  - `/login` - User authentication
+  - `/auth/*` - Authentication-related endpoints
+  - `/docs*` - API documentation
+  - `/openapi.json` - OpenAPI schema
+
+## Password Security
+- Use password hashing from [backend/auth/hash.py](mdc:backend/auth/hash.py)
+- Never store plain text passwords
+- Use `verify_password()` for authentication
+- Use `get_password_hash()` for new user creation
+
+## Role-Based Access Control
+- User roles defined in [backend/models/user.py](mdc:backend/models/user.py):
+  - `Role.admin = 1` - Full access to all endpoints
+  - `Role.student = 2` - Limited access to student endpoints
+- Check user roles before allowing access to admin functions
+- Implement proper authorization in router endpoints
+
+## Security Best Practices
+- Always validate user input with Pydantic models
+- Use HTTPS in production environments
+- Implement rate limiting for sensitive endpoints
+- Log authentication attempts and failures
+- Use secure session management
+- Never expose sensitive information in error messages
+
+## Token Validation
+- Middleware automatically extracts tokens from Authorization header
+- Format: `Bearer <token>`
+- Invalid or expired tokens return 401 Unauthorized
+- Database session is created for each token validation
+
+## Error Handling
+- Return 401 for authentication failures
+- Return 403 for authorization failures (insufficient permissions)
+- Use generic error messages to avoid information leakage
+- Log security events for monitoring and debugging

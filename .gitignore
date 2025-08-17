@@ -1,0 +1,11 @@
+/backend/uploads/
+
+.env
+.venv
+localhost.session.sql
+
+mysql-data/
+
+.vscode/
+
+__pycache__/

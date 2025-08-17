@@ -1,0 +1,38 @@
+---
+description: frontend development
+alwaysApply: false
+---
+# Frontend Tech Stack
+
+## Core Technologies
+- **React 19** - UI framework
+- **TypeScript** - Type safety
+- **Vite** - Build tool and dev server
+- **Tailwind CSS v4** - Utility-first CSS framework
+
+## Routing & State
+- **TanStack Router** - Type-safe routing with authentication guards
+- **React Hook Form** - Form management and validation
+
+## UI & UX
+- **Lucide React** - Icon library
+- **React Toastify** - Toast notifications
+- **Tailwind CSS** - Styling and responsive design
+
+## Development Tools
+- **ESLint** - Code linting
+- **Prettier** - Code formatting
+- **TypeScript ESLint** - TypeScript-specific linting rules
+
+## Project Structure
+- `src/pages/` - Route components
+- `src/components/` - Reusable UI components
+- `src/utils/` - Utility functions and auth guards
+- `src/api/` - API integration
+- `src/types/` - TypeScript type definitions
+
+## Key Features
+- Protected routes with authentication
+- Admin panel for user/course/lecture management
+- Responsive design with Tailwind CSS
+- Type-safe routing and form handling

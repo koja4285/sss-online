@@ -1,0 +1,64 @@
+---
+description: API development
+alwaysApply: false
+---
+# API Development Patterns
+
+## Router Organization
+Organize routers by functionality in [backend/routers/](mdc:backend/routers/):
+- `auth.py` - Authentication endpoints
+- `users.py` - User management endpoints
+- `admin_users.py` - Admin user management
+- `admin_courses.py` - Course administration
+- `admin_lectures.py` - Lecture administration
+- `admin_upload.py` - File upload management
+
+## Endpoint Naming Conventions
+- Use RESTful naming: `/users`, `/users/{id}`, `/users/{id}/courses`
+- Admin endpoints prefixed with `/admin/`
+- Use HTTP methods appropriately:
+  - GET for retrieving data
+  - POST for creating new resources
+  - PUT/PATCH for updating resources
+  - DELETE for removing resources
+
+## Request/Response Models
+- Define Pydantic models in [backend/schemas/](mdc:backend/schemas/)
+- Use separate models for different operations:
+  - `UserCreate` - User creation data
+  - `UserUpdate` - User update data
+  - `UserResponse` - User response data
+- Include proper validation rules and field constraints
+
+## Database Operations
+- Use CRUD functions from [backend/crud/](mdc:backend/crud/)
+- Implement proper error handling for database operations
+- Use transactions for multi-step operations
+- Handle database constraints and validation errors gracefully
+
+## File Upload Handling
+- Use `python-multipart` for file uploads
+- Implement proper file validation and size limits
+- Store files in [backend/uploads/](mdc:backend/uploads/) directory
+- Generate unique filenames to prevent conflicts
+- Implement proper file cleanup for deleted resources
+
+## Pagination and Filtering
+- Implement pagination for list endpoints
+- Use query parameters for filtering and sorting
+- Return metadata with pagination information
+- Implement proper cursor-based or offset-based pagination
+
+## API Documentation
+- Use descriptive function names and docstrings
+- Include example requests and responses
+- Document error codes and their meanings
+- Use FastAPI's automatic OpenAPI generation
+- Access interactive docs at `/docs` endpoint
+
+## Testing and Validation
+- Test all endpoints with various input scenarios
+- Validate edge cases and error conditions
+- Test authentication and authorization
+- Use FastAPI's built-in testing utilities
+- Implement proper logging for debugging
