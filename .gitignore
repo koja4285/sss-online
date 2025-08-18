@@ -1,11 +1,27 @@
 /backend/uploads/
 
-.env
 .venv
 localhost.session.sql
 
 mysql-data/
 
-.vscode/
+# Database files (if any)
+*.db
+*.sqlite
+*.sqlite3
 
+# Environment-specific files
+.env
+.env.local
+.env.production
+
+# Python cache
 __pycache__/
+*.pyc
+*.pyo
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
