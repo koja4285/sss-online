@@ -1,0 +1,206 @@
+"""
+Unit tests for S3Service
+"""
+
+import pytest
+from unittest.mock import Mock, patch, MagicMock
+from botocore.exceptions import ClientError, NoCredentialsError
+from services.s3_service import S3Service
+from datetime import datetime
+
+
+class TestS3Service:
+    """Test cases for S3Service class"""
+
+    @pytest.fixture
+    def mock_s3_client(self):
+        """Mock S3 client"""
+        mock_client = Mock()
+        return mock_client
+
+    @pytest.fixture
+    def s3_service(self, mock_s3_client):
+        """S3Service instance with mocked client"""
+        with patch("services.s3_service.boto3.client", return_value=mock_s3_client):
+            with patch("services.s3_service.settings") as mock_settings:
+                mock_settings.s3_bucket_name = "test-bucket"
+                mock_settings.aws_region = "us-east-1"
+                mock_settings.aws_access_key_id = "test-key"
+                mock_settings.aws_secret_access_key = "test-secret"
+                mock_settings.s3_video_prefix = "videos"
+
+                service = S3Service()
+                service.s3_client = mock_s3_client
+                return service
+
+    def test_generate_unique_filename(self, s3_service):
+        """Test filename generation"""
+        # Test basic filename
+        filename = s3_service.generate_unique_filename("lecture_intro.mp4", 1, 1)
+        assert filename.startswith("videos/course_1/lecture_1/lecture_intro_")
+        assert filename.endswith(".mp4")
+        assert len(filename.split("_")[-1].split(".")[0]) == 6  # 6-char suffix
+
+        # Test filename with spaces
+        filename = s3_service.generate_unique_filename(
+            "Introduction to Python.mp4", 2, 3
+        )
+        assert "Introduction_to_Python_" in filename
+        assert filename.startswith("videos/course_2/lecture_3/")
+
+        # Test filename without extension
+        filename = s3_service.generate_unique_filename("video", 1, 1)
+        assert filename.endswith(".mp4")
+
+    def test_generate_unique_filename_collision_prevention(self, s3_service):
+        """Test that different calls generate different filenames"""
+        filename1 = s3_service.generate_unique_filename("test.mp4", 1, 1)
+        filename2 = s3_service.generate_unique_filename("test.mp4", 1, 1)
+
+        assert filename1 != filename2
+        assert "test_" in filename1
+        assert "test_" in filename2
+
+    @pytest.mark.asyncio
+    async def test_upload_video_success(self, s3_service, mock_s3_client):
+        """Test successful video upload"""
+        # Mock successful S3 upload
+        mock_s3_client.put_object.return_value = {}
+
+        result = await s3_service.upload_video(
+            file_content=b"test content",
+            original_filename="test.mp4",
+            course_id=1,
+            lecture_id=1,
+        )
+
+        assert result["success"] is True
+        assert "s3_key" in result
+        assert "s3_url" in result
+        assert result["file_size"] == 12  # len(b"test content")
+
+        # Verify S3 client was called correctly
+        mock_s3_client.put_object.assert_called_once()
+        call_args = mock_s3_client.put_object.call_args
+        assert call_args[1]["Bucket"] == "test-bucket"
+        assert call_args[1]["Key"].startswith("videos/course_1/lecture_1/")
+        assert call_args[1]["Body"] == b"test content"
+
+    @pytest.mark.asyncio
+    async def test_upload_video_s3_error(self, s3_service, mock_s3_client):
+        """Test video upload with S3 error"""
+        # Mock S3 error
+        mock_s3_client.put_object.side_effect = ClientError(
+            error_response={"Error": {"Code": "NoSuchBucket"}},
+            operation_name="PutObject",
+        )
+
+        result = await s3_service.upload_video(
+            file_content=b"test content",
+            original_filename="test.mp4",
+            course_id=1,
+            lecture_id=1,
+        )
+
+        assert result["success"] is False
+        assert "error" in result
+        assert "S3 upload failed" in result["error"]
+
+    def test_generate_presigned_url_success(self, s3_service, mock_s3_client):
+        """Test successful presigned URL generation"""
+        expected_url = "https://test-bucket.s3.us-east-1.amazonaws.com/videos/test.mp4?signature=abc123"
+        mock_s3_client.generate_presigned_url.return_value = expected_url
+
+        result = s3_service.generate_presigned_url("videos/test.mp4", 3600)
+
+        assert result == expected_url
+        mock_s3_client.generate_presigned_url.assert_called_once_with(
+            "get_object",
+            Params={"Bucket": "test-bucket", "Key": "videos/test.mp4"},
+            ExpiresIn=3600,
+        )
+
+    def test_generate_presigned_url_error(self, s3_service, mock_s3_client):
+        """Test presigned URL generation with error"""
+        mock_s3_client.generate_presigned_url.side_effect = ClientError(
+            error_response={"Error": {"Code": "NoSuchKey"}},
+            operation_name="GeneratePresignedUrl",
+        )
+
+        result = s3_service.generate_presigned_url("videos/nonexistent.mp4")
+
+        assert result is None
+
+    def test_delete_video_success(self, s3_service, mock_s3_client):
+        """Test successful video deletion"""
+        mock_s3_client.delete_object.return_value = {}
+
+        result = s3_service.delete_video("videos/test.mp4")
+
+        assert result is True
+        mock_s3_client.delete_object.assert_called_once_with(
+            Bucket="test-bucket", Key="videos/test.mp4"
+        )
+
+    def test_delete_video_error(self, s3_service, mock_s3_client):
+        """Test video deletion with error"""
+        mock_s3_client.delete_object.side_effect = ClientError(
+            error_response={"Error": {"Code": "NoSuchKey"}},
+            operation_name="DeleteObject",
+        )
+
+        result = s3_service.delete_video("videos/nonexistent.mp4")
+
+        assert result is False
+
+    def test_get_video_metadata_success(self, s3_service, mock_s3_client):
+        """Test successful metadata retrieval"""
+        mock_response = {
+            "ContentLength": 1024,
+            "ContentType": "video/mp4",
+            "LastModified": datetime.now(),
+            "Metadata": {"course_id": "1", "lecture_id": "1"},
+        }
+        mock_s3_client.head_object.return_value = mock_response
+
+        result = s3_service.get_video_metadata("videos/test.mp4")
+
+        assert result is not None
+        assert result["content_length"] == 1024
+        assert result["content_type"] == "video/mp4"
+        assert result["metadata"]["course_id"] == "1"
+
+    def test_get_video_metadata_error(self, s3_service, mock_s3_client):
+        """Test metadata retrieval with error"""
+        mock_s3_client.head_object.side_effect = ClientError(
+            error_response={"Error": {"Code": "NoSuchKey"}}, operation_name="HeadObject"
+        )
+
+        result = s3_service.get_video_metadata("videos/nonexistent.mp4")
+
+        assert result is None
+
+    def test_get_display_filename(self, s3_service):
+        """Test display filename extraction"""
+        # Test with unique suffix
+        s3_key = "videos/course_1/lecture_1/lecture_intro_a1b2c3.mp4"
+        display_name = s3_service.get_display_filename(s3_key)
+        assert display_name == "lecture_intro.mp4"
+
+        # Test without unique suffix
+        s3_key = "videos/course_1/lecture_1/lecture.mp4"
+        display_name = s3_service.get_display_filename(s3_key)
+        assert display_name == "lecture.mp4"
+
+        # Test with multiple underscores
+        s3_key = "videos/course_1/lecture_1/my_lecture_video_a1b2c3.mp4"
+        display_name = s3_service.get_display_filename(s3_key)
+        assert display_name == "my_lecture_video.mp4"
+
+    def test_s3_service_initialization_error(self):
+        """Test S3Service initialization with credentials error"""
+        with patch("services.s3_service.boto3.client") as mock_boto3:
+            mock_boto3.side_effect = NoCredentialsError()
+
+            with pytest.raises(NoCredentialsError):
+                S3Service()
