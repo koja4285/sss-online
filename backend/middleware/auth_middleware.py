@@ -1,9 +1,9 @@
-from starlette.middleware.base import BaseHTTPMiddleware
-from fastapi import Request
-from starlette.responses import JSONResponse
 from auth.auth import get_current_user_from_token
-from fastapi.security.utils import get_authorization_scheme_param
 from db import SessionLocal
+from fastapi import Request
+from fastapi.security.utils import get_authorization_scheme_param
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 
 class AuthMiddleware(BaseHTTPMiddleware):

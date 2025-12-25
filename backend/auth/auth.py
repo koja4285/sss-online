@@ -1,21 +1,23 @@
 from datetime import datetime, timedelta
-from jose import JWTError, jwt, ExpiredSignatureError
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
-from .hash import verify_password
+
 from config import settings
-from sqlalchemy.orm import Session
-from models.user import Role, User
 from crud.user_crud import get_user_by_username
 from db import get_db
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from jose import ExpiredSignatureError, JWTError, jwt
+from models.user import Role, User
+from sqlalchemy.orm import Session
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
+from .hash import verify_password
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/login")
 
 
-def authenticate_user(username: str, password: str, db: Session) -> User | bool:
+def authenticate_user(username: str, password: str, db: Session) -> User | None:
     user = get_user_by_username(db, username)
     if not user or not verify_password(password, user.password):
-        return False
+        return None
     return user
 
 
@@ -43,7 +45,7 @@ def get_current_user_from_token(token: str, db: Session) -> User:
         payload = jwt.decode(
             token, settings.secret_key, algorithms=[settings.algorithm]
         )
-        username: str = payload.get("sub")
+        username = payload.get("sub")
 
         if username is None:
             raise credentials_exception
@@ -56,7 +58,7 @@ def get_current_user_from_token(token: str, db: Session) -> User:
 
     except ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
-    except JWTError as e:
+    except JWTError:
         raise credentials_exception
 
 
@@ -66,6 +68,6 @@ def get_current_user(token: str = Depends(oauth2_scheme), db=Depends(get_db)):
 
 
 def require_admin(user: User = Depends(get_current_user)):
-    if user.role != Role.admin.value:
+    if str(user.role) != Role.admin.value:
         raise HTTPException(status_code=403, detail="Admins only")
     return user

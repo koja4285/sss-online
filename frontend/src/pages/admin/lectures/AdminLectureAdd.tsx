@@ -1,17 +1,24 @@
-import { useState, useRef } from 'react'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { apiClient } from '../../../api/client'
-import { LectureCreate, LectureKind } from '../../../types/lectures'
-import { toast } from 'react-toastify'
 import { CheckCircleIcon } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { toast } from 'react-toastify'
+import { apiClient } from '../../../api/client'
+import MultipartUploadProgress from '../../../components/MultipartUploadProgress'
+import { UploadProgress, uploadVideoMultipart } from '../../../services/multipartUpload'
+import { LectureCreate, LectureKind } from '../../../types/lectures'
 
 interface UploadState {
     file: File | null;
     progress: number;
+    isUploading: boolean;
     isUploaded: boolean;
     error: string | null;
-    fileName?: string;
-    url?: string;
+    s3Key?: string;
+    displayFilename?: string;
+}
+
+interface MultipartProgress extends UploadProgress {
+    // 拡張可能
 }
 
 export default function AdminLectureAdd() {
@@ -19,13 +26,15 @@ export default function AdminLectureAdd() {
     const { courseId } = useSearch({ from: '/admin/lecture/add' })
     const [loading, setLoading] = useState(false)
     const fileInputRef = useRef<HTMLInputElement>(null)
+    const [multipartProgress, setMultipartProgress] = useState<MultipartProgress | null>(null)
     const [uploadState, setUploadState] = useState<UploadState>({
         file: null,
         progress: 0,
+        isUploading: false,
         isUploaded: false,
         error: null,
-        fileName: undefined,
-        url: undefined
+        s3Key: undefined,
+        displayFilename: undefined,
     })
 
     const [lectureData, setLectureData] = useState<LectureCreate>({
@@ -52,16 +61,87 @@ export default function AdminLectureAdd() {
             return
         }
 
+        // 動画の場合はマルチパートアップロード、それ以外は従来のアップロード
+        if (lectureData.kind === LectureKind.Video) {
+            await handleVideoUpload(file)
+        } else {
+            await handleLegacyUpload(file)
+        }
+    }
+
+    /**
+     * マルチパートアップロード (動画用)
+     */
+    const handleVideoUpload = async (file: File) => {
         setUploadState({
             file,
             progress: 0,
+            isUploading: true,
             isUploaded: false,
             error: null,
-            fileName: undefined,
-            url: undefined
+            s3Key: undefined,
+            displayFilename: undefined,
         })
+        setMultipartProgress(null)
 
-        // Start upload immediately
+        try {
+            // 仮のlecture_idを使用 (実際はレクチャー作成後に更新)
+            const tempLectureId = Date.now()
+
+            const result = await uploadVideoMultipart(
+                file,
+                Number(courseId),
+                tempLectureId,
+                (progress) => {
+                    setMultipartProgress(progress)
+                    setUploadState(prev => ({
+                        ...prev,
+                        progress: progress.percentage,
+                    }))
+                }
+            )
+
+            if (result.success) {
+                toast.success('動画のアップロードが完了しました')
+                setUploadState(prev => ({
+                    ...prev,
+                    isUploading: false,
+                    isUploaded: true,
+                    error: null,
+                    s3Key: result.key,
+                    displayFilename: result.displayFilename,
+                }))
+            }
+        } catch (error) {
+            console.error('Video upload failed:', error)
+            const errorMessage = error instanceof Error ? error.message : 'アップロードに失敗しました'
+            toast.error(errorMessage)
+            setUploadState(prev => ({
+                ...prev,
+                isUploading: false,
+                error: errorMessage,
+            }))
+            if (fileInputRef.current) {
+                fileInputRef.current.value = ''
+            }
+        }
+    }
+
+    /**
+     * 従来のアップロード (PDF等の小さいファイル用)
+     */
+    const handleLegacyUpload = async (file: File) => {
+        setUploadState({
+            file,
+            progress: 0,
+            isUploading: true,
+            isUploaded: false,
+            error: null,
+            s3Key: undefined,
+            displayFilename: undefined,
+        })
+        setMultipartProgress(null)
+
         const formData = new FormData()
         formData.append('file', file)
 
@@ -80,17 +160,21 @@ export default function AdminLectureAdd() {
 
             setUploadState(prev => ({
                 ...prev,
+                isUploading: false,
                 isUploaded: true,
                 error: null,
-                fileName: response.data.filename,
-                url: response.data.url
+                s3Key: response.data.url, // 従来のURLを保存
+                displayFilename: response.data.filename,
             }))
+            toast.success('ファイルのアップロードが完了しました')
         } catch (error) {
             console.error('Upload failed:', error)
             setUploadState(prev => ({
                 ...prev,
+                isUploading: false,
                 error: 'アップロードに失敗しました'
             }))
+            toast.error('アップロードに失敗しました')
             if (fileInputRef.current) {
                 fileInputRef.current.value = ''
             }
@@ -99,7 +183,7 @@ export default function AdminLectureAdd() {
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
-        if (!uploadState.file || !uploadState.fileName || !uploadState.isUploaded) {
+        if (!uploadState.file || !uploadState.isUploaded) {
             toast.error('ファイルをアップロードしてください')
             return
         }
@@ -108,8 +192,8 @@ export default function AdminLectureAdd() {
         try {
             await apiClient.post('/admin/lectures', {
                 ...lectureData,
-                fileName: uploadState.fileName,
-                url: uploadState.url,
+                fileName: uploadState.displayFilename || uploadState.file.name,
+                url: uploadState.s3Key,
             }, {
                 params: { courseId }
             })
@@ -171,9 +255,11 @@ export default function AdminLectureAdd() {
                                     setUploadState({
                                         file: null,
                                         progress: 0,
+                                        isUploading: false,
                                         isUploaded: false,
                                         error: null,
-                                        fileName: undefined
+                                        s3Key: undefined,
+                                        displayFilename: undefined,
                                     })
                                 }}
                             >
@@ -194,18 +280,34 @@ export default function AdminLectureAdd() {
                                     accept={getFileInputAccept()}
                                     onChange={handleFileChange}
                                     required
+                                    disabled={uploadState.isUploading}
                                     className="block w-full text-sm text-gray-500
                                         file:mr-4 file:py-2 file:px-4
                                         file:rounded-md file:border-0
                                         file:text-sm file:font-medium
                                         file:bg-blue-50 file:text-blue-700
-                                        hover:file:bg-blue-100"
+                                        hover:file:bg-blue-100
+                                        disabled:opacity-50 disabled:cursor-not-allowed"
                                 />
                                 {uploadState.isUploaded && (
                                     <CheckCircleIcon className="h-5 w-5 text-green-500" />
                                 )}
                             </div>
-                            {uploadState.file && !uploadState.isUploaded && (
+
+                            {/* マルチパートアップロード進捗 (動画の場合) */}
+                            {lectureData.kind === LectureKind.Video && uploadState.file && (
+                                <div className="mt-4">
+                                    <MultipartUploadProgress
+                                        progress={multipartProgress}
+                                        isUploading={uploadState.isUploading}
+                                        error={uploadState.error}
+                                        fileName={uploadState.file.name}
+                                    />
+                                </div>
+                            )}
+
+                            {/* 従来のプログレスバー (PDF等の場合) */}
+                            {lectureData.kind !== LectureKind.Video && uploadState.file && uploadState.isUploading && (
                                 <div className="mt-2">
                                     <div className="relative pt-1">
                                         <div className="flex mb-2 items-center justify-between">
@@ -223,9 +325,6 @@ export default function AdminLectureAdd() {
                                         </div>
                                     </div>
                                 </div>
-                            )}
-                            {uploadState.error && (
-                                <p className="mt-2 text-sm text-red-600">{uploadState.error}</p>
                             )}
                         </div>
 
@@ -249,16 +348,17 @@ export default function AdminLectureAdd() {
                                     to: '/admin/lectures',
                                     search: { courseId }
                                 })}
-                                className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50"
+                                disabled={uploadState.isUploading}
+                                className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                             >
                                 キャンセル
                             </button>
                             <button
                                 type="submit"
-                                disabled={loading || !uploadState.file}
-                                className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-500 hover:bg-blue-600 disabled:opacity-50"
+                                disabled={loading || !uploadState.file || !uploadState.isUploaded || uploadState.isUploading}
+                                className="px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-500 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                {loading ? '保存中...' : '保存'}
+                                {loading ? '保存中...' : uploadState.isUploading ? 'アップロード中...' : '保存'}
                             </button>
                         </div>
                     </form>

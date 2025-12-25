@@ -14,11 +14,12 @@ class Settings(BaseSettings):
     aws_access_key_id: str = ""
     aws_secret_access_key: str = ""
     aws_region: str = "us-east-1"
-    s3_bucket_name: str = ""
+    aws_s3_bucket_name: str = ""
     s3_video_prefix: str = "videos"
 
     class Config:
         env_file = ".env"
+        extra = "allow"  # 追加のフィールドを許可
 
 
 settings = Settings()

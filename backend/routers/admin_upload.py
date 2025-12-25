@@ -1,14 +1,51 @@
-import os
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, Form
-from fastapi.responses import JSONResponse
-from auth.auth import get_current_user, require_admin
-from services.s3_service import s3_service
-from typing import Optional
 import logging
+import os
+from typing import Any, Dict, List, Optional
+
+from auth.auth import get_current_user, require_admin
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from services.s3_multipart_service import s3_multipart_service
+from services.s3_service import s3_service
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/upload", tags=["Admin Upload"])
+
+
+# Pydantic models for multipart upload
+class MultipartUploadInitRequest(BaseModel):
+    filename: str
+    file_size: int
+    content_type: str
+    course_id: int
+    lecture_id: int
+
+
+class MultipartUploadInitResponse(BaseModel):
+    upload_id: str
+    key: str
+    part_size: int
+    num_parts: int
+    last_part_size: int
+
+
+class PartUrlRequest(BaseModel):
+    key: str
+    upload_id: str
+    num_parts: int
+
+
+class CompleteMultipartRequest(BaseModel):
+    key: str
+    upload_id: str
+    parts: List[Dict[str, Any]]
+
+
+class AbortMultipartRequest(BaseModel):
+    key: str
+    upload_id: str
 
 
 @router.post("/")
@@ -16,6 +53,9 @@ async def upload_file(
     file: UploadFile = File(...), current_user: dict = Depends(require_admin)
 ):
     """Upload file to local storage (legacy endpoint)"""
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Filename is required")
+    
     filename = file.filename
     filepath = os.path.join("uploads", filename)
 
@@ -46,6 +86,10 @@ async def upload_video(
 ):
     """Upload video file to AWS S3"""
     try:
+        # Validate filename
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="Filename is required")
+        
         # Validate file type
         if not file.content_type or not file.content_type.startswith("video/"):
             raise HTTPException(status_code=400, detail="File must be a video")
@@ -177,3 +221,233 @@ async def list_videos(
     except Exception as e:
         logger.error(f"Error listing videos: {e}")
         raise HTTPException(status_code=500, detail="Error listing videos")
+
+
+# ============================================================
+# マルチパートアップロードエンドポイント
+# ============================================================
+
+
+@router.post("/multipart/init", response_model=MultipartUploadInitResponse)
+async def init_multipart_upload(
+    request: MultipartUploadInitRequest, current_user: dict = Depends(require_admin)
+):
+    """
+    マルチパートアップロードを開始し、アップロードIDとパーツ情報を返す
+
+    大容量ファイルのアップロードを高速化・安定化するための初期化処理。
+    ファイルサイズに基づいて最適なパーツサイズを自動計算。
+    """
+    try:
+        # ファイルサイズの上限チェック (10GB)
+        MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024  # 10GB
+        if request.file_size > MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail=f"ファイルサイズが大きすぎます。最大{MAX_FILE_SIZE / (1024**3):.0f}GBまでです",
+            )
+
+        # Content-Typeの検証
+        allowed_types = [
+            "video/mp4",
+            "video/quicktime",
+            "video/x-msvideo",
+            "video/webm",
+        ]
+        if request.content_type not in allowed_types:
+            raise HTTPException(
+                status_code=400, detail="サポートされていない動画形式です"
+            )
+
+        # S3キーの生成 (既存のロジックを再利用)
+        key = s3_service.generate_unique_filename(
+            request.filename, request.course_id, request.lecture_id
+        )
+
+        # マルチパートアップロードの開始
+        upload_info = s3_multipart_service.create_multipart_upload(
+            key=key, content_type=request.content_type
+        )
+
+        # 最適なパーツサイズの計算
+        part_info = s3_multipart_service.calculate_part_size(request.file_size)
+
+        logger.info(
+            f"Multipart upload initiated: {key}, "
+            f"upload_id: {upload_info['upload_id']}, "
+            f"parts: {part_info['num_parts']}"
+        )
+
+        return MultipartUploadInitResponse(
+            upload_id=upload_info["upload_id"],
+            key=key,
+            part_size=part_info["part_size"],
+            num_parts=part_info["num_parts"],
+            last_part_size=part_info["last_part_size"],
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error initializing multipart upload: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"マルチパートアップロードの初期化に失敗しました: {str(e)}",
+        )
+
+
+@router.post("/multipart/urls")
+async def get_multipart_upload_urls(
+    request: PartUrlRequest, current_user: dict = Depends(require_admin)
+):
+    """
+    各パーツ用の署名付きURLを生成
+
+    クライアントがこれらのURLを使って直接S3にアップロードできる。
+    各URLは1時間有効。
+    """
+    try:
+        # パーツ数の検証
+        if request.num_parts < 1 or request.num_parts > 10000:
+            raise HTTPException(
+                status_code=400,
+                detail="パーツ数は1〜10,000の範囲内である必要があります",
+            )
+
+        urls = s3_multipart_service.generate_presigned_upload_part_urls(
+            key=request.key,
+            upload_id=request.upload_id,
+            num_parts=request.num_parts,
+            expires_in=3600,  # 1時間
+        )
+
+        logger.info(f"Generated {len(urls)} presigned URLs for key: {request.key}")
+
+        return JSONResponse(
+            content={
+                "success": True,
+                "urls": urls,
+                "expires_in": 3600,
+                "message": f"{len(urls)}個の署名付きURLを生成しました",
+            }
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error generating presigned URLs: {e}")
+        raise HTTPException(
+            status_code=500, detail=f"署名付きURLの生成に失敗しました: {str(e)}"
+        )
+
+
+@router.post("/multipart/complete")
+async def complete_multipart_upload(
+    request: CompleteMultipartRequest, current_user: dict = Depends(require_admin)
+):
+    """
+    マルチパートアップロードを完了し、全パーツを1つのファイルに結合
+
+    クライアントが全パーツのアップロードを完了した後に呼び出す。
+    S3が自動的にパーツを結合して1つのファイルを作成。
+    """
+    try:
+        # パーツ情報の検証
+        if not request.parts or len(request.parts) == 0:
+            raise HTTPException(status_code=400, detail="パーツ情報が空です")
+
+        # パーツ番号の連続性チェック
+        part_numbers = [part["PartNumber"] for part in request.parts]
+        if sorted(part_numbers) != list(range(1, len(part_numbers) + 1)):
+            raise HTTPException(status_code=400, detail="パーツ番号が不連続です")
+
+        result = s3_multipart_service.complete_multipart_upload(
+            key=request.key, upload_id=request.upload_id, parts=request.parts
+        )
+
+        # 動画のメタデータを取得
+        metadata = s3_service.get_video_metadata(request.key)
+        file_size = metadata.get("content_length", 0) if metadata else 0
+
+        logger.info(
+            f"Multipart upload completed: {request.key}, "
+            f"etag: {result['etag']}, "
+            f"file_size: {file_size}"
+        )
+
+        return JSONResponse(
+            content={
+                "success": True,
+                "key": result["key"],
+                "location": result["location"],
+                "etag": result["etag"],
+                "file_size": file_size,
+                "display_filename": s3_service.get_display_filename(request.key),
+                "message": "動画のアップロードが完了しました",
+            }
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error completing multipart upload: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"マルチパートアップロードの完了に失敗しました: {str(e)}",
+        )
+
+
+@router.post("/multipart/abort")
+async def abort_multipart_upload(
+    request: AbortMultipartRequest, current_user: dict = Depends(require_admin)
+):
+    """
+    マルチパートアップロードを中断し、アップロード済みパーツを削除
+
+    エラーが発生した場合やユーザーがキャンセルした場合に呼び出す。
+    S3上の未完了のパーツを削除してストレージコストを削減。
+    """
+    try:
+        result = s3_multipart_service.abort_multipart_upload(
+            key=request.key, upload_id=request.upload_id
+        )
+
+        logger.info(f"Multipart upload aborted: {request.key}")
+
+        return JSONResponse(content={"success": True, "message": result["message"]})
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error aborting multipart upload: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"マルチパートアップロードの中断に失敗しました: {str(e)}",
+        )
+
+
+@router.get("/multipart/list")
+async def list_multipart_uploads(current_user: dict = Depends(require_admin)):
+    """
+    進行中のマルチパートアップロード一覧を取得
+
+    未完了のアップロードを確認・クリーンアップするための管理用エンドポイント。
+    """
+    try:
+        uploads = s3_multipart_service.list_multipart_uploads()
+
+        return JSONResponse(
+            content={
+                "success": True,
+                "uploads": uploads,
+                "count": len(uploads),
+                "message": f"{len(uploads)}件の進行中アップロードが見つかりました",
+            }
+        )
+
+    except Exception as e:
+        logger.error(f"Error listing multipart uploads: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"マルチパートアップロード一覧の取得に失敗しました: {str(e)}",
+        )

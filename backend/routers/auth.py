@@ -1,22 +1,44 @@
-from fastapi import APIRouter, Depends, HTTPException
 from datetime import timedelta
 
-from fastapi.security import OAuth2PasswordBearer
 from auth.auth import authenticate_user, create_access_token
-from models.auth import LoginRequest
 from db import get_db
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.security import OAuth2PasswordRequestForm
 
 router = APIRouter()
 
 
 @router.post("/login")
-def login(request: LoginRequest, db=Depends(get_db)):
-    user = authenticate_user(request.username, request.password, db)
-    if not user:
-        raise HTTPException(status_code=401, detail="Incorrect username or password")
+async def login(
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db=Depends(get_db),
+):
+    """
+    統合ログインエンドポイント
+    - フロントエンド: JSON形式 {"username": "...", "password": "..."}
+    - Swagger UI: OAuth2フォーム形式
+    """
+    # フォームデータから認証情報を取得
+    user = authenticate_user(form_data.username, form_data.password, db)
+    if user is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     access_token = create_access_token(
         data={"sub": user.username, "role": user.role},
         expires_delta=timedelta(minutes=30),
     )
-    return {"accessToken": access_token, "tokenType": "bearer"}
+
+    # Content-Typeに基づいてレスポンス形式を変更
+    content_type = request.headers.get("content-type", "")
+
+    if "application/json" in content_type:
+        # フロントエンド用 (camelCase)
+        return {"accessToken": access_token, "tokenType": "bearer"}
+    else:
+        # Swagger UI用 (snake_case)
+        return {"access_token": access_token, "token_type": "bearer"}

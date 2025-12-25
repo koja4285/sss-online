@@ -1,10 +1,11 @@
-import boto3
+import logging
 import uuid
 from datetime import datetime
+from typing import Any, Dict, Optional
+
+import boto3
 from botocore.exceptions import ClientError, NoCredentialsError
 from config import settings
-from typing import Optional, Dict, Any
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ class S3Service:
                 aws_secret_access_key=settings.aws_secret_access_key,
                 region_name=settings.aws_region,
             )
-            self.bucket_name = settings.s3_bucket_name
+            self.bucket_name = settings.aws_s3_bucket_name
             self.video_prefix = settings.s3_video_prefix
         except NoCredentialsError:
             logger.error("AWS credentials not found")

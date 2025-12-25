@@ -1,15 +1,14 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from middleware.auth_middleware import AuthMiddleware
 from routers import (
-    auth,
-    users,
-    admin_users,
     admin_courses,
     admin_lectures,
     admin_upload,
+    admin_users,
+    auth,
+    users,
 )
-from fastapi.middleware.cors import CORSMiddleware
-from middleware.auth_middleware import AuthMiddleware
-
 
 app = FastAPI()
 
