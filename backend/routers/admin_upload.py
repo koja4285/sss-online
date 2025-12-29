@@ -470,7 +470,7 @@ def _start_video_processing_after_upload(lecture_id: int, s3_key: str):
         )
 
         # MediaConvertジョブを開始（既存のバックグラウンドタスクを再利用）
-        _start_mediaconvert_job(db_processing.id, s3_key, lecture)
+        _start_mediaconvert_job(db_processing.id, s3_key, lecture.id, lecture.course_id)
 
     except Exception as e:
         logger.error(

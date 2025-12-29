@@ -286,28 +286,89 @@ class MediaConvertService:
 
     def _extract_output_urls(self, job: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Extract output URLs from completed job.
+        Extract output URLs by listing S3 files in the output directories.
 
         Returns:
-            Dict with HLS manifest URL and thumbnail URL
+            Dict with HLS master URL and thumbnail URL
         """
         outputs = {}
 
-        # Extract HLS manifest URL (master playlist)
-        for output_group in job.get("OutputGroupDetails", []):
-            output_details = output_group.get("OutputDetails", [])
-            for detail in output_details:
-                output_file_paths = detail.get("OutputFilePaths", [])
-                for path in output_file_paths:
-                    if (
-                        "hls" in path
-                        and ".m3u8" in path
-                        and "_" not in path.split("/")[-1]
-                    ):
-                        # This is likely the master playlist
-                        outputs["hls_master_url"] = path
-                    elif "thumbnail" in path:
-                        outputs["thumbnail_url"] = path
+        logger.info(f"Extracting outputs from job: {job.get('Id')}")
+
+        if not self.s3_client:
+            logger.error("S3 client not initialized")
+            return outputs
+
+        try:
+            # Extract output paths from job settings instead of OutputDetails
+            settings = job.get("Settings", {})
+            output_groups = settings.get("OutputGroups", [])
+
+            for output_group in output_groups:
+                group_name = output_group.get("Name", "")
+                output_group_settings = output_group.get("OutputGroupSettings", {})
+
+                # HLS output group
+                if output_group_settings.get("Type") == "HLS_GROUP_SETTINGS":
+                    hls_settings = output_group_settings.get("HlsGroupSettings", {})
+                    destination = hls_settings.get("Destination", "")
+                    if destination:
+                        # Parse s3://bucket/path format
+                        s3_path = destination.replace("s3://", "")
+                        bucket = s3_path.split("/")[0]
+                        prefix = "/".join(s3_path.split("/")[1:])
+
+                        # List files in HLS directory
+                        response = self.s3_client.list_objects_v2(
+                            Bucket=bucket, Prefix=prefix
+                        )
+
+                        # Find master playlist (without quality suffix)
+                        for obj in response.get("Contents", []):
+                            key = obj["Key"]
+                            if key.endswith(".m3u8"):
+                                filename = key.split("/")[-1]
+                                # Master playlist doesn't have quality indicators
+                                if not any(
+                                    q in filename
+                                    for q in ["1080p", "720p", "480p", "360p"]
+                                ):
+                                    outputs["hls_master_url"] = f"s3://{bucket}/{key}"
+                                    logger.info(
+                                        f"Found HLS master URL: {outputs['hls_master_url']}"
+                                    )
+                                    break
+
+                # Thumbnail/File output group
+                elif output_group_settings.get("Type") == "FILE_GROUP_SETTINGS":
+                    file_settings = output_group_settings.get("FileGroupSettings", {})
+                    destination = file_settings.get("Destination", "")
+                    if destination and "thumbnail" in group_name.lower():
+                        # Parse s3://bucket/path format
+                        s3_path = destination.replace("s3://", "")
+                        bucket = s3_path.split("/")[0]
+                        prefix = "/".join(s3_path.split("/")[1:])
+
+                        # List files in thumbnail directory
+                        response = self.s3_client.list_objects_v2(
+                            Bucket=bucket, Prefix=prefix
+                        )
+
+                        # Find thumbnail image
+                        for obj in response.get("Contents", []):
+                            key = obj["Key"]
+                            if key.endswith((".jpg", ".png")):
+                                outputs["thumbnail_url"] = f"s3://{bucket}/{key}"
+                                logger.info(
+                                    f"Found thumbnail URL: {outputs['thumbnail_url']}"
+                                )
+                                break
+
+            if not outputs:
+                logger.warning(f"No outputs found in S3 for job {job.get('Id')}")
+
+        except Exception as e:
+            logger.error(f"Error extracting output URLs: {e}")
 
         return outputs
 

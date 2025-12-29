@@ -20,6 +20,7 @@ from models.video_processing import (
     VideoProcessingResponse,
 )
 from services.mediaconvert_service import mediaconvert_service
+from services.s3_service import s3_service
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
@@ -78,21 +79,24 @@ def start_video_processing(
 
     # Start MediaConvert job in background
     background_tasks.add_task(
-        _start_mediaconvert_job, db_processing.id, url_value, lecture
+        _start_mediaconvert_job,
+        db_processing.id,
+        url_value,
+        lecture.id,
+        lecture.course_id,
     )
 
     return db_processing
 
 
-def _start_mediaconvert_job(processing_id: int, video_url: str, lecture: Lecture):
+def _start_mediaconvert_job(
+    processing_id: int, video_url: str, lecture_id: int, course_id: int
+):
     """Background task to start MediaConvert job."""
     from db import SessionLocal
 
     db = SessionLocal()
     try:
-        course_id = lecture.course_id
-        lecture_id = lecture.id
-
         # Construct S3 URIs
         input_s3_uri = f"s3://{settings.aws_s3_bucket_name}/{video_url}"
         output_s3_path = f"s3://{settings.s3_output_bucket or settings.aws_s3_bucket_name}/{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}"
@@ -120,11 +124,15 @@ def _start_mediaconvert_job(processing_id: int, video_url: str, lecture: Lecture
 
     except Exception as e:
         logger.error(f"Failed to start MediaConvert job: {e}")
+        # Sanitize error message
+        error_msg = "動画処理の開始に失敗しました"
+        if "MediaConvert" in str(e) or "S3" in str(e):
+            error_msg = "動画ファイルの処理中にエラーが発生しました"
         video_processing_crud.update_video_processing_status(
             db,
             processing_id,
             ProcessingStatus.FAILED,
-            error_message=str(e),
+            error_message=error_msg,
         )
     finally:
         db.close()
@@ -145,23 +153,53 @@ def get_video_processing_status(
         raise HTTPException(status_code=404, detail="処理記録が見つかりません")
 
     # Build response
+    # Sanitize error message to avoid exposing internal details
+    sanitized_error = None
+    if processing.error_message:
+        # Hide SQLAlchemy and other internal error details
+        if (
+            "sqlalchemy" in processing.error_message.lower()
+            or "instance" in processing.error_message.lower()
+        ):
+            sanitized_error = "動画処理でエラーが発生しました"
+        else:
+            sanitized_error = processing.error_message
+
     response_data = {
         "id": processing.id,
         "lecture_id": processing.lecture_id,
         "status": processing.status,
         "job_id": processing.job_id,
-        "thumbnail_url": processing.thumbnail_url,
-        "error_message": processing.error_message,
+        "hls_url": None,
+        "thumbnail_url": None,
+        "error_message": sanitized_error,
         "created_date": processing.created_date,
         "updated_date": processing.updated_date,
-        "output_urls": None,
-        "progress": None,
+        "progress": 100 if processing.status == ProcessingStatus.COMPLETED else 0,
     }
 
-    # Parse output URLs if available
+    # Parse output URLs if available and generate presigned URLs
     if processing.output_urls is not None:
         try:
-            response_data["output_urls"] = json.loads(processing.output_urls)
+            parsed_outputs = json.loads(processing.output_urls)
+
+            # Generate presigned URLs from S3 URIs
+            hls_s3_uri = parsed_outputs.get("hls_master_url")
+            thumb_s3_uri = parsed_outputs.get("thumbnail_url")
+
+            if hls_s3_uri and hls_s3_uri.startswith("s3://"):
+                # Extract S3 key from s3://bucket/key format
+                s3_key = "/".join(hls_s3_uri.replace("s3://", "").split("/")[1:])
+                response_data["hls_url"] = s3_service.generate_presigned_url(
+                    s3_key, expiration=3600
+                )
+
+            if thumb_s3_uri and thumb_s3_uri.startswith("s3://"):
+                s3_key = "/".join(thumb_s3_uri.replace("s3://", "").split("/")[1:])
+                response_data["thumbnail_url"] = s3_service.generate_presigned_url(
+                    s3_key, expiration=3600
+                )
+
         except json.JSONDecodeError:
             pass
 
@@ -169,6 +207,7 @@ def get_video_processing_status(
     if processing.job_id is not None and processing.status in [
         ProcessingStatus.PROCESSING,
         ProcessingStatus.PENDING,
+        ProcessingStatus.COMPLETED,
     ]:
         try:
             job_status = mediaconvert_service.get_job_status(processing.job_id)
@@ -184,7 +223,23 @@ def get_video_processing_status(
                     outputs.get("thumbnail_url"),
                 )
                 response_data["status"] = ProcessingStatus.COMPLETED
-                response_data["output_urls"] = outputs
+                response_data["progress"] = 100
+
+                # Generate presigned URLs
+                hls_s3_uri = outputs.get("hls_master_url")
+                thumb_s3_uri = outputs.get("thumbnail_url")
+
+                if hls_s3_uri and hls_s3_uri.startswith("s3://"):
+                    s3_key = "/".join(hls_s3_uri.replace("s3://", "").split("/")[1:])
+                    response_data["hls_url"] = s3_service.generate_presigned_url(
+                        s3_key, expiration=3600
+                    )
+
+                if thumb_s3_uri and thumb_s3_uri.startswith("s3://"):
+                    s3_key = "/".join(thumb_s3_uri.replace("s3://", "").split("/")[1:])
+                    response_data["thumbnail_url"] = s3_service.generate_presigned_url(
+                        s3_key, expiration=3600
+                    )
 
             elif job_status["status"] == "ERROR":
                 video_processing_crud.update_video_processing_status(
@@ -270,7 +325,7 @@ def retry_failed_processing(
 
     # Start job in background
     background_tasks.add_task(
-        _start_mediaconvert_job, processing_id, url_value, lecture
+        _start_mediaconvert_job, processing_id, url_value, lecture.id, lecture.course_id
     )
 
     db.refresh(processing)

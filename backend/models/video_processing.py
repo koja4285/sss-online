@@ -111,8 +111,8 @@ class VideoProcessingDetailResponse(CamelModel):
     lecture_id: int
     status: ProcessingStatus
     job_id: Optional[str] = None
-    output_urls: Optional[dict] = None  # Parsed JSON
-    thumbnail_url: Optional[str] = None
+    hls_url: Optional[str] = None  # HLS master playlist URL (presigned)
+    thumbnail_url: Optional[str] = None  # Thumbnail image URL (presigned)
     error_message: Optional[str] = None
     created_date: datetime
     updated_date: Optional[datetime] = None
