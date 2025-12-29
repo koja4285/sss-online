@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { apiClient } from '../../../api/client'
+import { useEffect, useMemo, useState } from 'react'
+import { toast } from 'react-toastify'
+import { apiClient } from '../../../api/apiClient'
 import { CourseCreate } from '../../../types/courses'
 import { User } from '../../../types/user'
-import { toast } from 'react-toastify'
 
 interface UsersByGrade {
     [key: number]: User[];

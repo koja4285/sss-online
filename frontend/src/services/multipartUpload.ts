@@ -5,7 +5,7 @@
  * ファイルを小さなパーツに分割し、並列アップロードを実現。
  */
 
-import { apiClient } from '../api/client';
+import { apiClient } from '../api/apiClient';
 
 // 並列アップロード数 (3-5が推奨)
 const CONCURRENT_UPLOADS = 3;

@@ -1,30 +1,35 @@
 # 🚀 動画学習プラットフォーム開発ロードマップ
 
 **プロジェクト**: FastAPI + React 動画ストリーミングプラットフォーム  
-**目標**: Netflix/YouTube品質の動画配信システムを構築
+**目標**: Netflix/YouTube品質の動画配信システムを構築  
+**開発方針**: バックエンド優先開発 → フロントエンド統合
 
 ---
 
-## 📅 6週間開発計画
+## 📅 開発計画（バックエンド先行アプローチ）
+
+### フェーズ1: バックエンド開発（Week 1-5）
+Week 1-3でコア機能を実装、Week 4-5でデプロイと最適化
+
+### フェーズ2: フロントエンド開発（Week 6以降）
+バックエンド完成後、フロントエンドをまとめて実装・統合
 
 ### **Week 1: S3マルチパートアップロード** ✅ **完了**
 
 **実装期間**: 完了済み  
-**ステータス**: ✅ テスト完了・本番準備完了
+**ステータス**: ✅ バックエンド完了、フロントエンド完了（後で統合可能）
 
-#### 実装した機能:
+#### バックエンド実装済み:
 - ✅ S3マルチパートアップロードサービス
   - ファイル自動分割（5MB-200MB/パーツ）
   - 3並列アップロード（従来の3-5倍速）
   - 失敗パーツの自動リトライ（最大3回）
   - ファイルサイズに応じた最適化
-- ✅ リアルタイム進捗表示UI
-  - パーツ数、アップロード済みサイズ
-  - 速度（MB/s）、残り時間表示
-  - 視覚的プログレスバー
 - ✅ バックエンドAPI（5エンドポイント）
-- ✅ フロントエンド統合
-- ✅ Swagger UI認証統合
+
+#### フロントエンド実装済み（後で統合）:
+- ✅ リアルタイム進捗表示UI
+- ✅ フロントエンド統合コード
 
 #### 成果物:
 ```
@@ -44,79 +49,105 @@ frontend/
 
 ---
 
-### **Week 2: 動画処理パイプライン** 🔄 **次のステップ**
+### **Week 2: 動画処理パイプライン** ✅ **完了**
 
-**実装予定**: 開始準備完了  
-**目標**: AWS MediaConvertで動画を複数品質に自動変換
+**実装期間**: 完了済み  
+**ステータス**: ✅ バックエンド完了・AWS設定待ち（フロントエンドは後で統合）
 
-#### 実装予定:
-- [ ] AWS MediaConvert統合
-  - [ ] MediaConvertジョブ作成API
-  - [ ] 複数品質設定（1080p, 720p, 480p, 360p）
-  - [ ] HLS形式へのトランスコード
-- [ ] 動画処理ステータス管理
-  - [ ] データベーステーブル追加（VideoProcessing）
-  - [ ] 処理状態：待機中/処理中/完了/失敗
-  - [ ] EventBridge/SNS通知連携
-- [ ] サムネイル自動生成
-  - [ ] 動画から静止画抽出
-  - [ ] S3へサムネイル保存
-- [ ] フロントエンド対応
-  - [ ] 処理ステータス表示UI
-  - [ ] ポーリング機能
+#### バックエンド実装済み:
+- ✅ AWS MediaConvert統合
+  - MediaConvertジョブ作成API
+  - 複数品質設定（1080p, 720p, 480p, 360p）
+  - HLS形式へのトランスコード
+- ✅ 動画処理ステータス管理
+  - VideoProcessingテーブル追加
+  - 処理状態：待機中/処理中/完了/失敗
+  - リアルタイム進捗取得API
+- ✅ サムネイル自動生成
+  - 動画から静止画抽出（5秒地点）
+  - S3へサムネイル保存
+- ✅ 完全なRESTful API
+  - ジョブ開始、ステータス取得、リトライ、統計
 
-#### 技術スタック:
-- AWS MediaConvert
-- AWS EventBridge (処理完了通知)
-- HLS (HTTP Live Streaming)
+#### フロントエンド実装済み（後で統合）:
+- ✅ 処理ステータス表示UI
+- ✅ 自動ポーリング機能
+- ✅ リトライ機能UI
 
-#### 成果物予定:
+#### 成果物:
 ```
 backend/
-  services/mediaconvert_service.py
   models/video_processing.py
+  services/mediaconvert_service.py
+  crud/video_processing_crud.py
   routers/admin_video_processing.py
-frontend/
+  migrations/versions/d8d8fd624827_add_video_processing_table.py
+  docs/WEEK2_IMPLEMENTATION.md
+  docs/AWS_MEDIACONVERT_SETUP.md
+frontend/ (後で統合)
+  types/videoProcessing.ts
+  api/videoProcessingApi.ts
   components/VideoProcessingStatus.tsx
+  pages/admin/lectures/AdminLecturePreview.tsx (更新)
 ```
+
+#### HLS出力:
+- 1080p: 5Mbps (H.264, AAC 128kbps)
+- 720p: 3Mbps (H.264, AAC 128kbps)
+- 480p: 1.5Mbps (H.264, AAC 96kbps)
+- 360p: 800kbps (H.264, AAC 96kbps)
+- サムネイル: 1280x720 JPEG
+
+#### 次のステップ:
+- AWS MediaConvert設定（IAMロール、エンドポイント）
+- テスト実行と動作確認
 
 ---
 
-### **Week 3: CloudFront CDN配信** 📡
+### **Week 3: CloudFront CDN配信** 📡 **次のステップ（バックエンドのみ）**
 
 **実装予定**: Week 2完了後  
-**目標**: 高速・安定した動画配信を実現
+**目標**: 署名付きURL生成とセキュアな動画配信API
 
-#### 実装予定:
-- [ ] CloudFrontディストリビューション設定
+#### バックエンド実装予定:
+- [ ] CloudFront署名付きURL生成サービス
+  - [ ] セキュアな動画アクセス制御API
+  - [ ] 時間制限付きURL生成
+  - [ ] IPアドレス制限（オプション）
+- [ ] CloudFront設定管理API
+  - [ ] ディストリビューション情報取得
+  - [ ] キャッシュ無効化API
+- [ ] HLS配信用エンドポイント
+  - [ ] 署名付きマスターplaylist取得
+  - [ ] 視聴権限チェック
+  - [ ] アクセスログ記録
+
+#### インフラ設定:
+- [ ] CloudFrontディストリビューション作成
   - [ ] HLS配信用設定
   - [ ] カスタムドメイン設定
   - [ ] SSL証明書（ACM）
-- [ ] 署名付きURL生成
-  - [ ] セキュアな動画アクセス制御
-  - [ ] 時間制限付きURL
-  - [ ] IPアドレス制限（オプション）
 - [ ] キャッシュ最適化
   - [ ] HLSマニフェストのキャッシュ設定
   - [ ] 動画セグメントのキャッシュ設定
-- [ ] HLSプレイヤー統合
-  - [ ] Video.js または HLS.js導入
-  - [ ] アダプティブストリーミング実装
-  - [ ] 品質自動切り替え
+
+#### フロントエンド（後で実装）:
+- HLSプレイヤー統合（Video.js / HLS.js）
+- アダプティブストリーミングUI
+- 品質選択UI
 
 #### 技術スタック:
 - AWS CloudFront
 - AWS Certificate Manager
-- Video.js / HLS.js
-- Signed URLs
+- Python cryptography（署名生成）
+- CloudFront Key Pairs
 
 #### 成果物予定:
 ```
 backend/
   services/cloudfront_service.py
   routers/video_streaming.py
-frontend/
-  components/HLSVideoPlayer.tsx
+  middleware/streaming_auth.py
 ```
 
 ---
@@ -167,41 +198,10 @@ S3 (動画ストレージ)
 
 ---
 
-### **Week 5: フロントエンド本番デプロイ** 🌐
+### **Week 5: 最適化・監視・セキュリティ** 🔒
 
 **実装予定**: Week 4完了後  
-**目標**: 高速・安全なフロントエンド配信
-
-#### 実装予定:
-- [ ] ホスティング環境構築
-  - [ ] Vercel または AWS Amplify
-  - [ ] カスタムドメイン設定
-  - [ ] SSL証明書
-- [ ] 環境変数設定
-  - [ ] 本番APIエンドポイント
-  - [ ] 環境別設定
-- [ ] CI/CDパイプライン
-  - [ ] GitHub Actions（Vercel連携）
-  - [ ] プレビュー環境
-  - [ ] 本番自動デプロイ
-- [ ] パフォーマンス最適化
-  - [ ] Code splitting
-  - [ ] Lazy loading
-  - [ ] CDN最適化
-- [ ] エラートラッキング
-  - [ ] Sentry統合
-
-#### 技術スタック:
-- Vercel / AWS Amplify
-- GitHub Actions
-- Sentry (エラートラッキング)
-
----
-
-### **Week 6: 最適化・監視・セキュリティ** 🔒
-
-**実装予定**: Week 5完了後  
-**目標**: 本番運用に向けた最終調整
+**目標**: 本番運用に向けたバックエンド最終調整
 
 #### 実装予定:
 - [ ] パフォーマンス最適化
@@ -219,10 +219,10 @@ S3 (動画ストレージ)
   - [ ] セキュリティグループ設定
   - [ ] WAF設定（オプション）
   - [ ] 定期的なセキュリティスキャン
-- [ ] 動画分析機能
+- [ ] 動画分析API
   - [ ] 視聴回数トラッキング
   - [ ] 視聴完了率
-  - [ ] ユーザー行動分析
+  - [ ] ユーザー行動分析API
 - [ ] バックアップ・災害復旧
   - [ ] RDS自動バックアップ
   - [ ] S3バージョニング
@@ -232,6 +232,36 @@ S3 (動画ストレージ)
 - AWS CloudWatch
 - AWS X-Ray（トレーシング）
 - AWS Config（コンプライアンス）
+
+---
+
+### **Week 6以降: フロントエンド開発** 🌐
+
+**実装予定**: バックエンド完成後  
+**目標**: 完全なフロントエンド統合
+
+#### フェーズ1: 既存コンポーネント統合
+- [ ] Week 1のマルチパートアップロードUI統合
+- [ ] Week 2の動画処理ステータスUI統合
+- [ ] API接続とテスト
+
+#### フェーズ2: HLSプレイヤー実装
+- [ ] Video.js / HLS.js統合
+- [ ] アダプティブストリーミング
+- [ ] 品質選択UI
+- [ ] 再生コントロール
+
+#### フェーズ3: 管理画面完成
+- [ ] ダッシュボード
+- [ ] 動画管理UI
+- [ ] ユーザー管理UI
+- [ ] 統計・分析表示
+
+#### フェーズ4: フロントエンドデプロイ
+- [ ] Vercel / AWS Amplify設定
+- [ ] 環境変数設定
+- [ ] CI/CD パイプライン
+- [ ] パフォーマンス最適化
 
 ---
 
@@ -295,35 +325,47 @@ AWS
 
 ## 🎯 マイルストーン
 
-- ✅ **Week 1完了**: 2025年12月 - マルチパートアップロード実装
-- 🔄 **Week 2開始準備**: 動画処理パイプライン
-- 📅 **Week 3予定**: CDN配信
+### バックエンド開発フェーズ
+- ✅ **Week 1完了**: S3マルチパートアップロード
+- ✅ **Week 2完了**: 動画処理パイプライン
+- 🔄 **Week 3開始準備**: CloudFront CDN配信
 - 📅 **Week 4予定**: バックエンドデプロイ
-- 📅 **Week 5予定**: フロントエンドデプロイ
-- 📅 **Week 6予定**: 最適化・本番リリース
+- 📅 **Week 5予定**: 最適化・監視
+
+### フロントエンド開発フェーズ
+- 📅 **Week 6以降**: フロントエンド統合・デプロイ
 
 ---
 
 ## 📝 次のアクション
 
-### **即座に実行可能:**
-1. ✅ Week 1テスト完了
-2. 🔄 Week 2の準備開始
-   - AWS MediaConvert IAM権限設定
-   - VideoProcessingモデル設計
-   - MediaConvert Job Template作成
+### **即座に実行可能（バックエンド）:**
+1. ✅ Week 1バックエンド完了
+2. ✅ Week 2バックエンド完了
+3. 🔄 AWS MediaConvert設定とテスト
+   - IAMロール作成
+   - エンドポイント取得
+   - 環境変数設定
+   - 動画処理テスト
 
-### **Week 2で実装する最初のタスク:**
-1. データベースにVideoProcessingテーブル追加
-2. MediaConvertサービス作成
-3. ジョブ作成APIエンドポイント実装
-4. 処理ステータス確認UI作成
+### **Week 3で実装する最初のタスク（バックエンド）:**
+1. CloudFront署名付きURL生成サービス
+2. 動画ストリーミングAPI実装
+3. アクセス制御・権限チェック
+4. CloudFrontディストリビューション設定
+
+### **フロントエンド開発（Week 6以降）:**
+- 既存コンポーネントの統合とテスト
+- HLSプレイヤー実装
+- 管理画面UI完成
+- デプロイ
 
 ---
 
 ## 🔗 関連ドキュメント
 
-- [マルチパートアップロードテストガイド](./MULTIPART_UPLOAD_TEST.md)
+- [マルチパートアップロードテストガイド](./backend/docs/MULTIPART_UPLOAD_TEST.md)
+- [Week 2実装ドキュメント](./backend/docs/WEEK2_IMPLEMENTATION.md)
 - [README](./README.md)
 - AWS公式ドキュメント:
   - [MediaConvert](https://docs.aws.amazon.com/mediaconvert/)
@@ -333,4 +375,5 @@ AWS
 ---
 
 **最終更新**: 2025年12月25日  
-**プロジェクトステータス**: Week 1完了、Week 2開始準備完了
+**プロジェクトステータス**: Week 2完了（バックエンド）、Week 3開始準備完了  
+**開発方針**: バックエンド先行開発 → フロントエンド統合

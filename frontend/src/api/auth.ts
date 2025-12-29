@@ -1,6 +1,6 @@
-import { apiClient } from "./client";
-import { endpoints } from "./endpoints";
 import { LoginRequest, LoginResponse } from "../types/api";
+import { apiClient } from "./apiClient";
+import { endpoints } from "./endpoints";
 
 export async function login(payload: LoginRequest): Promise<LoginResponse> {
     const res = await apiClient.post<LoginResponse>(endpoints.login, payload);

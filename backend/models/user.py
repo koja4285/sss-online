@@ -1,11 +1,12 @@
-from enum import Enum
-from fastapi_camelcase import CamelModel
-from sqlalchemy import Column, BigInteger, String, SmallInteger, DateTime
-from sqlalchemy.sql import func
-from db import Base
-from pydantic import BaseModel
-from typing import Optional
 from datetime import datetime
+from enum import Enum
+from typing import Optional
+
+from db import Base
+from fastapi_camelcase import CamelModel
+from pydantic import BaseModel
+from sqlalchemy import BigInteger, Column, DateTime, SmallInteger, String
+from sqlalchemy.sql import func
 
 
 class Role(Enum):
@@ -43,7 +44,7 @@ class UserResponse(CamelModel):
     last_login_date: Optional[datetime] = None
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 
 class UserCreate(BaseModel):

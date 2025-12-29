@@ -68,6 +68,6 @@ def get_current_user(token: str = Depends(oauth2_scheme), db=Depends(get_db)):
 
 
 def require_admin(user: User = Depends(get_current_user)):
-    if str(user.role) != Role.admin.value:
+    if user.role != Role.admin.value:
         raise HTTPException(status_code=403, detail="Admins only")
     return user

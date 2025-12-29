@@ -6,6 +6,7 @@ from routers import (
     admin_lectures,
     admin_upload,
     admin_users,
+    admin_video_processing,
     auth,
     users,
 )
@@ -28,3 +29,4 @@ app.include_router(admin_upload.router)
 app.include_router(admin_users.router)
 app.include_router(admin_courses.router)
 app.include_router(admin_lectures.router)
+app.include_router(admin_video_processing.router)

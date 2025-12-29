@@ -1,17 +1,17 @@
 // src/pages/admin/AdminUsers.tsx
-import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import {
-    useReactTable,
+    ColumnDef,
+    flexRender,
     getCoreRowModel,
-    getSortedRowModel,
     getFilteredRowModel,
     getPaginationRowModel,
-    flexRender,
-    ColumnDef,
+    getSortedRowModel,
     SortingState,
+    useReactTable,
 } from '@tanstack/react-table';
-import { apiClient } from '../../api/client';
+import React, { useEffect, useMemo, useState } from 'react';
+import { apiClient } from '../../api/apiClient';
 import { User } from '../../types/user';
 
 const AdminUsers: React.FC = () => {

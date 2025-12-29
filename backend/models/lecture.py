@@ -1,29 +1,42 @@
-from sqlalchemy import Column, BigInteger, String, DateTime, Integer
-from sqlalchemy.sql import func
-from models import course
-from db import Base
-from typing import Optional
-from fastapi_camelcase import CamelModel
 from datetime import datetime
+from typing import Optional
+
+from db import Base
+from fastapi_camelcase import CamelModel
+from sqlalchemy import BigInteger, DateTime, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql import func
+
+from models import course
 
 
 class Lecture(Base):
     __tablename__ = "Lecture"
 
-    id = Column("LectureId", BigInteger, primary_key=True, autoincrement=True)
-    title = Column("Title", String(100), nullable=False, default="")
-    kind = Column("Kind", Integer, nullable=True)
-    course_id = Column("CourseId", BigInteger, nullable=False, default=0)
-    parent_lecture_id = Column("ParentLectureId", BigInteger, nullable=True)
-    url = Column("Url", String(200), nullable=True)
-    file_name = Column("FileName", String(200), nullable=True)
-    left = Column("Left", Integer, nullable=True)
-    right = Column("Right", Integer, nullable=True)
-    sort_no = Column("SortNo", Integer, nullable=False, default=0)
-    created_date = Column(
+    id: Mapped[int] = mapped_column(
+        "LectureId", BigInteger, primary_key=True, autoincrement=True
+    )
+    title: Mapped[str] = mapped_column("Title", String(100), nullable=False, default="")
+    kind: Mapped[Optional[int]] = mapped_column("Kind", Integer, nullable=True)
+    course_id: Mapped[int] = mapped_column(
+        "CourseId", BigInteger, nullable=False, default=0
+    )
+    parent_lecture_id: Mapped[Optional[int]] = mapped_column(
+        "ParentLectureId", BigInteger, nullable=True
+    )
+    url: Mapped[Optional[str]] = mapped_column("Url", String(200), nullable=True)
+    file_name: Mapped[Optional[str]] = mapped_column(
+        "FileName", String(200), nullable=True
+    )
+    left: Mapped[Optional[int]] = mapped_column("Left", Integer, nullable=True)
+    right: Mapped[Optional[int]] = mapped_column("Right", Integer, nullable=True)
+    sort_no: Mapped[int] = mapped_column("SortNo", Integer, nullable=False, default=0)
+    created_date: Mapped[datetime] = mapped_column(
         "CreatedDate", DateTime(timezone=True), server_default=func.now()
     )
-    updated_date = Column("UpdatedDate", DateTime(timezone=True), nullable=True)
+    updated_date: Mapped[Optional[datetime]] = mapped_column(
+        "UpdatedDate", DateTime(timezone=True), nullable=True
+    )
 
 
 class LectureBase(CamelModel):

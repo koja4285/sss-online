@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
-from sqlalchemy import func
+from typing import List
+
 from auth.auth import require_admin
 from db import get_db
-from models.lecture import Lecture, LectureCreate, LectureUpdate, LectureResponse
-from typing import List
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from models.lecture import Lecture, LectureCreate, LectureResponse, LectureUpdate
+from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 router = APIRouter(
     prefix="/admin/lectures",
@@ -55,7 +56,6 @@ def create_lecture(
     lecture_data["sort_no"] = max_sort_no + 1
     db_lecture = Lecture(
         **lecture_data,
-        course_id=lecture.course_id,
     )
     db.add(db_lecture)
     db.commit()

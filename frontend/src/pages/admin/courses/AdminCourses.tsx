@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { createColumnHelper, flexRender, getCoreRowModel, useReactTable } from '@tanstack/react-table'
-import { apiClient } from '../../../api/client'
+import { useEffect, useState } from 'react'
+import { apiClient } from '../../../api/apiClient'
 import { Course } from '../../../types/courses'
 
 const columnHelper = createColumnHelper<Course>()

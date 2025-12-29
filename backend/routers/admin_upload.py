@@ -2,8 +2,16 @@ import logging
 import os
 from typing import Any, Dict, List, Optional
 
-from auth.auth import get_current_user, require_admin
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, UploadFile
+from auth.auth import require_admin
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+)
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from services.s3_multipart_service import s3_multipart_service
@@ -41,6 +49,7 @@ class CompleteMultipartRequest(BaseModel):
     key: str
     upload_id: str
     parts: List[Dict[str, Any]]
+    lecture_id: Optional[int] = None  # 自動HLS変換用
 
 
 class AbortMultipartRequest(BaseModel):
@@ -55,7 +64,7 @@ async def upload_file(
     """Upload file to local storage (legacy endpoint)"""
     if not file.filename:
         raise HTTPException(status_code=400, detail="Filename is required")
-    
+
     filename = file.filename
     filepath = os.path.join("uploads", filename)
 
@@ -89,7 +98,7 @@ async def upload_video(
         # Validate filename
         if not file.filename:
             raise HTTPException(status_code=400, detail="Filename is required")
-        
+
         # Validate file type
         if not file.content_type or not file.content_type.startswith("video/"):
             raise HTTPException(status_code=400, detail="File must be a video")
@@ -343,13 +352,16 @@ async def get_multipart_upload_urls(
 
 @router.post("/multipart/complete")
 async def complete_multipart_upload(
-    request: CompleteMultipartRequest, current_user: dict = Depends(require_admin)
+    request: CompleteMultipartRequest,
+    background_tasks: BackgroundTasks,
+    current_user: dict = Depends(require_admin),
 ):
     """
     マルチパートアップロードを完了し、全パーツを1つのファイルに結合
 
     クライアントが全パーツのアップロードを完了した後に呼び出す。
     S3が自動的にパーツを結合して1つのファイルを作成。
+    lecture_idが指定されている場合、自動的にHLS変換を開始する。
     """
     try:
         # パーツ情報の検証
@@ -375,17 +387,30 @@ async def complete_multipart_upload(
             f"file_size: {file_size}"
         )
 
-        return JSONResponse(
-            content={
-                "success": True,
-                "key": result["key"],
-                "location": result["location"],
-                "etag": result["etag"],
-                "file_size": file_size,
-                "display_filename": s3_service.get_display_filename(request.key),
-                "message": "動画のアップロードが完了しました",
-            }
-        )
+        response_data = {
+            "success": True,
+            "key": result["key"],
+            "location": result["location"],
+            "etag": result["etag"],
+            "file_size": file_size,
+            "display_filename": s3_service.get_display_filename(request.key),
+            "message": "動画のアップロードが完了しました",
+        }
+
+        # lecture_idが指定されている場合、HLS変換を自動開始
+        if request.lecture_id:
+            background_tasks.add_task(
+                _start_video_processing_after_upload,
+                lecture_id=request.lecture_id,
+                s3_key=request.key,
+            )
+            response_data["message"] += "。HLS変換を開始しました"
+            response_data["video_processing_started"] = True
+            logger.info(
+                f"Auto-starting video processing for lecture {request.lecture_id}"
+            )
+
+        return JSONResponse(content=response_data)
 
     except HTTPException:
         raise
@@ -395,6 +420,64 @@ async def complete_multipart_upload(
             status_code=500,
             detail=f"マルチパートアップロードの完了に失敗しました: {str(e)}",
         )
+
+
+def _start_video_processing_after_upload(lecture_id: int, s3_key: str):
+    """
+    アップロード完了後にHLS変換を自動的に開始するバックグラウンドタスク
+
+    Args:
+        lecture_id: レクチャーID
+        s3_key: S3のキー（動画ファイルパス）
+    """
+    from crud import video_processing_crud
+    from db import SessionLocal
+    from models.lecture import Lecture
+    from models.video_processing import ProcessingStatus, VideoProcessingCreate
+    from routers.admin_video_processing import _start_mediaconvert_job
+
+    db = SessionLocal()
+    try:
+        # Get lecture object
+        lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
+        if not lecture:
+            logger.error(f"Lecture {lecture_id} not found")
+            return
+
+        # 既存の処理中ジョブをチェック
+        existing_processing = video_processing_crud.get_video_processing_by_lecture(
+            db, lecture_id
+        )
+        if existing_processing and existing_processing.status in [
+            ProcessingStatus.PENDING,
+            ProcessingStatus.PROCESSING,
+        ]:
+            logger.warning(
+                f"Lecture {lecture_id} already has a processing job in progress. Skipping auto-start."
+            )
+            return
+
+        # VideoProcessingレコードを作成
+        processing_create = VideoProcessingCreate(
+            lecture_id=lecture_id, status=ProcessingStatus.PENDING
+        )
+        db_processing = video_processing_crud.create_video_processing(
+            db, processing_create
+        )
+
+        logger.info(
+            f"Created video processing record {db_processing.id} for lecture {lecture_id}"
+        )
+
+        # MediaConvertジョブを開始（既存のバックグラウンドタスクを再利用）
+        _start_mediaconvert_job(db_processing.id, s3_key, lecture)
+
+    except Exception as e:
+        logger.error(
+            f"Failed to auto-start video processing for lecture {lecture_id}: {e}"
+        )
+    finally:
+        db.close()
 
 
 @router.post("/multipart/abort")

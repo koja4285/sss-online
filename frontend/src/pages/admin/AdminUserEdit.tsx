@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
 import { useNavigate, useSearch, } from "@tanstack/react-router";
+import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "react-toastify";
-import { apiClient } from "../../api/client";
+import { apiClient } from "../../api/apiClient";
 import { User } from "../../types/user";
 
 const AdminUserEdit: React.FC = () => {
