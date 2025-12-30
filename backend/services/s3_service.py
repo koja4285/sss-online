@@ -147,9 +147,10 @@ class S3Service:
             # Remove the unique suffix to get the original name
             if "_" in filename and "." in filename:
                 name_part, extension = filename.rsplit(".", 1)
-                # Remove the last underscore and 6-character suffix
-                if len(name_part.split("_")[-1]) == 6:
-                    original_name = "_".join(name_part.split("_")[:-1])
+                parts = name_part.split("_")
+                # Remove the last part only if it's exactly 6 characters (our unique suffix)
+                if len(parts) > 1 and len(parts[-1]) == 6:
+                    original_name = "_".join(parts[:-1])
                     return f"{original_name}.{extension}"
 
             return filename

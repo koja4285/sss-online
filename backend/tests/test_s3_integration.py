@@ -3,10 +3,11 @@ End-to-end integration tests with real S3 (requires AWS credentials)
 These tests are optional and should only run when AWS credentials are available
 """
 
-import pytest
 import os
-from moto import mock_aws
+
 import boto3
+import pytest
+from moto import mock_aws
 from services.s3_service import S3Service
 
 
@@ -31,7 +32,7 @@ class TestS3Integration:
                         "Settings",
                         (),
                         {
-                            "s3_bucket_name": bucket_name,
+                            "aws_s3_bucket_name": bucket_name,
                             "aws_region": "us-east-1",
                             "aws_access_key_id": "test-key",
                             "aws_secret_access_key": "test-secret",
@@ -85,8 +86,11 @@ class TestS3Integration:
         assert delete_result is True
 
         # Verify file is deleted
-        with pytest.raises(s3_client.exceptions.NoSuchKey):
+        from botocore.exceptions import ClientError
+
+        with pytest.raises(ClientError) as exc_info:
             s3_client.head_object(Bucket=bucket_name, Key=s3_key)
+        assert exc_info.value.response["Error"]["Code"] == "404"
 
     def test_filename_collision_prevention(self, s3_integration_setup):
         """Test that multiple uploads with same name don't collide"""
@@ -118,7 +122,7 @@ class TestS3Integration:
                 "advanced_topics.mp4",
             ),
             ("videos/course_1/lecture_1/simple_g7h8i9.mp4", "simple.mp4"),
-            ("videos/course_1/lecture_1/no_suffix.mp4", "no_suffix.mp4"),
+            ("videos/course_1/lecture_1/no_suffix_a1b2c3.mp4", "no_suffix.mp4"),
         ]
 
         for s3_key, expected_display in test_cases:

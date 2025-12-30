@@ -2,20 +2,57 @@
 Pytest configuration and fixtures
 """
 
-import pytest
 import os
 from unittest.mock import Mock, patch
-from moto import mock_aws
+
 import boto3
+import pytest
 from fastapi.testclient import TestClient
-from main import app
+from moto import mock_aws
+
+# Set up test environment variables before importing app
+os.environ.setdefault("AWS_ACCESS_KEY_ID", "test-access-key")
+os.environ.setdefault("AWS_SECRET_ACCESS_KEY", "test-secret-key")
+os.environ.setdefault("AWS_S3_BUCKET_NAME", "test-bucket")
+os.environ.setdefault("AWS_REGION", "us-east-1")
+os.environ.setdefault("DB_HOST", "localhost")
+os.environ.setdefault("DB_PORT", "3306")
+os.environ.setdefault("DATABASE_URL", "mysql+pymysql://test:test@localhost:3306/test")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-for-jwt")
+os.environ.setdefault("ALGORITHM", "HS256")
+os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+os.environ.setdefault("DEFAULT_PASSWORD", "testpass")
+
+from auth.auth import get_current_user, oauth2_scheme
 from config import settings
+from main import app
+from models.user import Role, User
+
+
+def mock_get_current_user_func():
+    """Mock function for get_current_user"""
+    mock_user = Mock(spec=User)
+    mock_user.id = 1
+    mock_user.email = "admin@example.com"
+    mock_user.role = Role.admin.value
+    return mock_user
+
+
+def mock_oauth2_scheme_func():
+    """Mock function for oauth2_scheme - always returns a fake token"""
+    return "fake-test-token"
+
+
+# Set up the overrides at module level before creating any test clients
+app.dependency_overrides[get_current_user] = mock_get_current_user_func
+app.dependency_overrides[oauth2_scheme] = mock_oauth2_scheme_func
 
 
 @pytest.fixture
 def client():
-    """FastAPI test client"""
-    return TestClient(app)
+    """FastAPI test client with auth override already set"""
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 @pytest.fixture

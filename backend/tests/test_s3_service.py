@@ -2,11 +2,12 @@
 Unit tests for S3Service
 """
 
+from datetime import datetime
+from unittest.mock import MagicMock, Mock, patch
+
 import pytest
-from unittest.mock import Mock, patch, MagicMock
 from botocore.exceptions import ClientError, NoCredentialsError
 from services.s3_service import S3Service
-from datetime import datetime
 
 
 class TestS3Service:
@@ -23,7 +24,7 @@ class TestS3Service:
         """S3Service instance with mocked client"""
         with patch("services.s3_service.boto3.client", return_value=mock_s3_client):
             with patch("services.s3_service.settings") as mock_settings:
-                mock_settings.s3_bucket_name = "test-bucket"
+                mock_settings.aws_s3_bucket_name = "test-bucket"
                 mock_settings.aws_region = "us-east-1"
                 mock_settings.aws_access_key_id = "test-key"
                 mock_settings.aws_secret_access_key = "test-secret"
