@@ -9,6 +9,7 @@ from routers import (
     admin_video_processing,
     auth,
     users,
+    video_streaming,
 )
 
 app = FastAPI()
@@ -30,3 +31,4 @@ app.include_router(admin_users.router)
 app.include_router(admin_courses.router)
 app.include_router(admin_lectures.router)
 app.include_router(admin_video_processing.router)
+app.include_router(video_streaming.router)

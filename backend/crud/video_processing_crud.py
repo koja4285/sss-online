@@ -13,6 +13,7 @@ from models.video_processing import (
 )
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
+from services.mediaconvert_service import mediaconvert_service
 
 
 def create_video_processing(
@@ -137,6 +138,18 @@ def update_video_processing_outputs(
         processing.output_urls = json.dumps(output_urls)
         if thumbnail_url:
             processing.thumbnail_url = thumbnail_url
+
+        # Extract master playlist name from output URLs
+        # output_urls typically contains a list of HLS files
+        if isinstance(output_urls, dict) and "hls_files" in output_urls:
+            hls_files = output_urls["hls_files"]
+            if isinstance(hls_files, list):
+                master_name = mediaconvert_service.extract_master_playlist_name(
+                    hls_files
+                )
+                if master_name:
+                    processing.master_playlist_name = master_name
+
         processing.status = ProcessingStatus.COMPLETED
         db.commit()
         db.refresh(processing)
@@ -180,3 +193,16 @@ def get_processing_stats(db: Session) -> dict:
         .filter(VideoProcessing.status == ProcessingStatus.FAILED)
         .count(),
     }
+
+
+def get_latest_by_lecture_id(db: Session, lecture_id: int) -> Optional[VideoProcessing]:
+    """Get the latest completed video processing record for a lecture."""
+    return (
+        db.query(VideoProcessing)
+        .filter(
+            VideoProcessing.lecture_id == lecture_id,
+            VideoProcessing.status == ProcessingStatus.COMPLETED,
+        )
+        .order_by(desc(VideoProcessing.updated_date))
+        .first()
+    )

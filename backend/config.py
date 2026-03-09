@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     s3_output_prefix: str = "processed"  # Prefix for processed videos
     s3_thumbnail_prefix: str = "thumbnails"  # Prefix for thumbnails
 
+    # Optional AWS CloudFront configuration (Week 3)
+    cloudfront_domain_name: Optional[str] = (
+        None  # CloudFront domain (e.g., d123456.cloudfront.net)
+    )
+    cloudfront_key_pair_id: Optional[str] = None  # CloudFront Key Pair ID
+    cloudfront_private_key_path: Optional[str] = (
+        None  # Path to CloudFront private key file
+    )
+
     class Config:
         env_file = ".env"
         extra = "allow"  # 追加のフィールドを許可
