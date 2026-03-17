@@ -14,13 +14,13 @@ class TestS3Service:
     """Test cases for S3Service class"""
 
     @pytest.fixture
-    def mock_s3_client(self):
+    def mock_s3_client(self) -> Mock:
         """Mock S3 client"""
         mock_client = Mock()
         return mock_client
 
     @pytest.fixture
-    def s3_service(self, mock_s3_client):
+    def s3_service(self, mock_s3_client) -> S3Service:
         """S3Service instance with mocked client"""
         with patch("services.s3_service.boto3.client", return_value=mock_s3_client):
             with patch("services.s3_service.settings") as mock_settings:
@@ -29,12 +29,13 @@ class TestS3Service:
                 mock_settings.aws_access_key_id = "test-key"
                 mock_settings.aws_secret_access_key = "test-secret"
                 mock_settings.s3_video_prefix = "videos"
+                mock_settings.supported_video_extensions = "mp4,mov,avi,mkv,webm,wmv"
 
                 service = S3Service()
                 service.s3_client = mock_s3_client
                 return service
 
-    def test_generate_unique_filename(self, s3_service):
+    def test_generate_unique_filename(self, s3_service: S3Service):
         """Test filename generation"""
         # Test basic filename
         filename = s3_service.generate_unique_filename("lecture_intro.mp4", 1, 1)
@@ -49,11 +50,7 @@ class TestS3Service:
         assert "Introduction_to_Python_" in filename
         assert filename.startswith("videos/course_2/lecture_3/")
 
-        # Test filename without extension
-        filename = s3_service.generate_unique_filename("video", 1, 1)
-        assert filename.endswith(".mp4")
-
-    def test_generate_unique_filename_collision_prevention(self, s3_service):
+    def test_generate_unique_filename_collision_prevention(self, s3_service: S3Service):
         """Test that different calls generate different filenames"""
         filename1 = s3_service.generate_unique_filename("test.mp4", 1, 1)
         filename2 = s3_service.generate_unique_filename("test.mp4", 1, 1)
@@ -63,7 +60,9 @@ class TestS3Service:
         assert "test_" in filename2
 
     @pytest.mark.asyncio
-    async def test_upload_video_success(self, s3_service, mock_s3_client):
+    async def test_upload_video_success(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
         """Test successful video upload"""
         # Mock successful S3 upload
         mock_s3_client.put_object.return_value = {}
@@ -88,7 +87,9 @@ class TestS3Service:
         assert call_args[1]["Body"] == b"test content"
 
     @pytest.mark.asyncio
-    async def test_upload_video_s3_error(self, s3_service, mock_s3_client):
+    async def test_upload_video_s3_error(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
         """Test video upload with S3 error"""
         # Mock S3 error
         mock_s3_client.put_object.side_effect = ClientError(
@@ -107,7 +108,9 @@ class TestS3Service:
         assert "error" in result
         assert "S3 upload failed" in result["error"]
 
-    def test_generate_presigned_url_success(self, s3_service, mock_s3_client):
+    def test_generate_presigned_url_success(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
         """Test successful presigned URL generation"""
         expected_url = "https://test-bucket.s3.us-east-1.amazonaws.com/videos/test.mp4?signature=abc123"
         mock_s3_client.generate_presigned_url.return_value = expected_url
@@ -121,7 +124,9 @@ class TestS3Service:
             ExpiresIn=3600,
         )
 
-    def test_generate_presigned_url_error(self, s3_service, mock_s3_client):
+    def test_generate_presigned_url_error(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
         """Test presigned URL generation with error"""
         mock_s3_client.generate_presigned_url.side_effect = ClientError(
             error_response={"Error": {"Code": "NoSuchKey"}},
@@ -132,7 +137,7 @@ class TestS3Service:
 
         assert result is None
 
-    def test_delete_video_success(self, s3_service, mock_s3_client):
+    def test_delete_video_success(self, s3_service: S3Service, mock_s3_client: Mock):
         """Test successful video deletion"""
         mock_s3_client.delete_object.return_value = {}
 
@@ -143,7 +148,7 @@ class TestS3Service:
             Bucket="test-bucket", Key="videos/test.mp4"
         )
 
-    def test_delete_video_error(self, s3_service, mock_s3_client):
+    def test_delete_video_error(self, s3_service: S3Service, mock_s3_client: Mock):
         """Test video deletion with error"""
         mock_s3_client.delete_object.side_effect = ClientError(
             error_response={"Error": {"Code": "NoSuchKey"}},
@@ -154,7 +159,9 @@ class TestS3Service:
 
         assert result is False
 
-    def test_get_video_metadata_success(self, s3_service, mock_s3_client):
+    def test_get_video_metadata_success(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
         """Test successful metadata retrieval"""
         mock_response = {
             "ContentLength": 1024,
@@ -171,7 +178,9 @@ class TestS3Service:
         assert result["content_type"] == "video/mp4"
         assert result["metadata"]["course_id"] == "1"
 
-    def test_get_video_metadata_error(self, s3_service, mock_s3_client):
+    def test_get_video_metadata_error(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
         """Test metadata retrieval with error"""
         mock_s3_client.head_object.side_effect = ClientError(
             error_response={"Error": {"Code": "NoSuchKey"}}, operation_name="HeadObject"
@@ -181,7 +190,7 @@ class TestS3Service:
 
         assert result is None
 
-    def test_get_display_filename(self, s3_service):
+    def test_get_display_filename(self, s3_service: S3Service):
         """Test display filename extraction"""
         # Test with unique suffix
         s3_key = "videos/course_1/lecture_1/lecture_intro_a1b2c3.mp4"
@@ -205,3 +214,63 @@ class TestS3Service:
 
             with pytest.raises(NoCredentialsError):
                 S3Service()
+
+    def test_validate_file_extension_supported(self, s3_service: S3Service):
+        """Test that supported extensions pass validation"""
+        assert s3_service.validate_file_extension("video.mp4") == "mp4"
+        assert s3_service.validate_file_extension("video.mov") == "mov"
+        assert s3_service.validate_file_extension("video.avi") == "avi"
+        assert (
+            s3_service.validate_file_extension("video.MP4") == "mp4"
+        )  # case insensitive
+
+    def test_validate_file_extension_unsupported(self, s3_service: S3Service):
+        """Test that unsupported extensions raise ValueError"""
+        with pytest.raises(ValueError, match="未対応のファイル形式"):
+            s3_service.validate_file_extension("document.exe")
+
+        with pytest.raises(ValueError, match="未対応のファイル形式"):
+            s3_service.validate_file_extension("report.pdf")
+
+    def test_validate_file_extension_no_extension(self, s3_service: S3Service):
+        """Test that files without extension raise ValueError"""
+        with pytest.raises(ValueError, match="ファイル拡張子がありません"):
+            s3_service.validate_file_extension("video")
+
+    @pytest.mark.asyncio
+    async def test_upload_video_unsupported_extension(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
+        """Test upload_video returns error for unsupported file extension"""
+        result = await s3_service.upload_video(
+            file_content=b"test content",
+            original_filename="report.pdf",
+            course_id=1,
+            lecture_id=1,
+        )
+
+        assert result["success"] is False
+        assert "未対応のファイル形式" in result["error"]
+        mock_s3_client.put_object.assert_not_called()
+
+    def test_custom_supported_extensions(self, mock_s3_client: Mock):
+        """Test that custom extension config correctly restricts allowed formats"""
+        with patch("services.s3_service.boto3.client", return_value=mock_s3_client):
+            with patch("services.s3_service.settings") as mock_settings:
+                mock_settings.aws_s3_bucket_name = "test-bucket"
+                mock_settings.aws_region = "us-east-1"
+                mock_settings.aws_access_key_id = "test-key"
+                mock_settings.aws_secret_access_key = "test-secret"
+                mock_settings.s3_video_prefix = "videos"
+                mock_settings.supported_video_extensions = "mp4,mov"  # restricted list
+
+                service = S3Service()
+                service.s3_client = mock_s3_client
+
+                # mp4 and mov should work
+                assert service.validate_file_extension("video.mp4") == "mp4"
+                assert service.validate_file_extension("video.mov") == "mov"
+
+                # avi was previously valid but now rejected
+                with pytest.raises(ValueError, match="未対応のファイル形式"):
+                    service.validate_file_extension("video.avi")

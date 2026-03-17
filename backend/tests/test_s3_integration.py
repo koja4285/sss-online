@@ -4,6 +4,7 @@ These tests are optional and should only run when AWS credentials are available
 """
 
 import os
+from typing import Any, Tuple
 
 import boto3
 import pytest
@@ -16,7 +17,7 @@ class TestS3Integration:
     """Integration tests with real S3 (mocked)"""
 
     @pytest.fixture
-    def s3_integration_setup(self):
+    def s3_integration_setup(self) -> Tuple[S3Service, Any, str]:
         """Set up S3 integration test environment"""
         with mock_aws():
             # Create S3 client and bucket
@@ -37,6 +38,7 @@ class TestS3Integration:
                             "aws_access_key_id": "test-key",
                             "aws_secret_access_key": "test-secret",
                             "s3_video_prefix": "videos",
+                            "supported_video_extensions": "mp4",
                         },
                     )(),
                 )
@@ -130,7 +132,9 @@ class TestS3Integration:
             assert display_name == expected_display
 
     @pytest.mark.asyncio
-    async def test_large_file_upload(self, s3_integration_setup):
+    async def test_large_file_upload(
+        self, s3_integration_setup: Tuple[S3Service, Any, str]
+    ):
         """Test upload of larger file"""
         service, s3_client, bucket_name = s3_integration_setup
 

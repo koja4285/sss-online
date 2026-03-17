@@ -4,7 +4,7 @@ from typing import Optional
 
 from db import Base
 from fastapi_camelcase import CamelModel
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import BigInteger, Column, DateTime, SmallInteger, String
 from sqlalchemy.sql import func
 
@@ -43,8 +43,7 @@ class UserResponse(CamelModel):
     created_date: datetime
     last_login_date: Optional[datetime] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class UserCreate(BaseModel):

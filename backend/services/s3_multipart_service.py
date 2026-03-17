@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 
 import boto3
 from botocore.exceptions import ClientError
+from config import settings
 
 
 class S3MultipartService:
@@ -18,11 +19,11 @@ class S3MultipartService:
         """S3クライアントの初期化"""
         self.s3_client = boto3.client(
             "s3",
-            aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-            aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-            region_name=os.getenv("AWS_REGION", "ap-northeast-1"),
+            aws_access_key_id=settings.aws_access_key_id,
+            aws_secret_access_key=settings.aws_secret_access_key,
+            region_name=settings.aws_region,
         )
-        self.bucket_name = os.getenv("AWS_S3_BUCKET_NAME")
+        self.bucket_name = settings.aws_s3_bucket_name
 
     def create_multipart_upload(
         self, key: str, content_type: str = "video/mp4"
@@ -55,7 +56,7 @@ class S3MultipartService:
 
     def generate_presigned_upload_part_urls(
         self,
-        key: str,
+        s3_object_key: str,
         upload_id: str,
         num_parts: int,
         expires_in: int = 3600,
@@ -64,7 +65,7 @@ class S3MultipartService:
         各パート用の署名付きURLを生成
 
         Args:
-            key: S3オブジェクトキー
+            s3_object_key: S3オブジェクトキー
             upload_id: マルチパートアップロードID
             num_parts: パーツの総数
             expires_in: URLの有効期限(秒) デフォルト1時間
@@ -84,7 +85,7 @@ class S3MultipartService:
                     "upload_part",
                     Params={
                         "Bucket": self.bucket_name,
-                        "Key": key,
+                        "Key": s3_object_key,
                         "PartNumber": part_number,
                         "UploadId": upload_id,
                     },
@@ -96,16 +97,18 @@ class S3MultipartService:
             return urls
 
         except ClientError as e:
-            raise Exception(f"署名付きURLの生成に失敗: {str(e)}")
+            raise Exception(
+                f"マルチパートアップロードの署名付きURLの生成に失敗: {str(e)}"
+            )
 
     def complete_multipart_upload(
-        self, key: str, upload_id: str, parts: List[Dict[str, Any]]
+        self, s3_object_key: str, upload_id: str, parts: List[Dict[str, Any]]
     ) -> Dict[str, str]:
         """
         マルチパートアップロードを完了し、全パーツを結合
 
         Args:
-            key: S3オブジェクトキー
+            s3_object_key: S3オブジェクトキー
             upload_id: マルチパートアップロードID
             parts: アップロードされたパーツ情報
                 [
@@ -139,13 +142,13 @@ class S3MultipartService:
 
             response = self.s3_client.complete_multipart_upload(
                 Bucket=self.bucket_name,
-                Key=key,
+                Key=s3_object_key,
                 UploadId=upload_id,
                 MultipartUpload={"Parts": formatted_parts},
             )
 
             return {
-                "key": key,
+                "key": s3_object_key,
                 "location": response["Location"],
                 "etag": response["ETag"],
             }
@@ -153,12 +156,14 @@ class S3MultipartService:
         except ClientError as e:
             raise Exception(f"マルチパートアップロードの完了に失敗: {str(e)}")
 
-    def abort_multipart_upload(self, key: str, upload_id: str) -> Dict[str, str]:
+    def abort_multipart_upload(
+        self, s3_object_key: str, upload_id: str
+    ) -> Dict[str, str]:
         """
         マルチパートアップロードを中断し、アップロード済みパーツを削除
 
         Args:
-            key: S3オブジェクトキー
+            s3_object_key: S3オブジェクトキー
             upload_id: マルチパートアップロードID
 
         Returns:
@@ -169,7 +174,7 @@ class S3MultipartService:
         """
         try:
             self.s3_client.abort_multipart_upload(
-                Bucket=self.bucket_name, Key=key, UploadId=upload_id
+                Bucket=self.bucket_name, Key=s3_object_key, UploadId=upload_id
             )
 
             return {"message": "マルチパートアップロードを中断しました"}
@@ -219,45 +224,66 @@ class S3MultipartService:
         """
         ファイルサイズに基づいて最適なパーツサイズを計算
 
+        計算ロジック:
+        1. ファイルサイズに応じた初期パーツサイズを決定
+        2. パーツ数を計算: num_parts = ceil(file_size / part_size)
+        3. パーツ数がMAX_PARTSを超える場合、パーツサイズを大きくして調整
+        4. パーツサイズがMIN_PART_SIZEより小さい場合、MIN_PART_SIZEに統一
+        5. 最後のパーツサイズを計算 (完全に分割できない余り)
+
+        例) ファイルサイズ 150MB の場合:
+        - 初期パーツサイズ: 10MB (500MB以下だから)
+        - num_parts = ceil(150MB / 10MB) = 15パーツ
+        - 最後のパーツサイズ = 150MB - (10MB × 14) = 10MB
+
         Args:
             file_size: ファイルサイズ(バイト)
 
         Returns:
             {
-                "part_size": 104857600,  # バイト
-                "num_parts": 15,
-                "last_part_size": 52428800
+                "part_size": 104857600,         # バイト (各パーツのサイズ)
+                "num_parts": 15,                # 総パーツ数
+                "last_part_size": 52428800      # バイト (最後のパーツのサイズ、通常はpart_sizeと同じ)
             }
         """
-        # 最小パーツサイズ: 5MB
-        MIN_PART_SIZE = 5 * 1024 * 1024
-        # 最大パーツ数: 10,000 (S3の制限)
-        MAX_PARTS = 10000
+        # 設定値取得: S3の下限は5MB、上限は10,000パーツ
+        min_part_size_mb = max(5, settings.multipart_min_part_size_mb)
+        MIN_PART_SIZE = min_part_size_mb * 1024 * 1024
+        MAX_PARTS = max(1, min(10000, settings.multipart_max_parts))
 
-        # ファイルサイズに応じたパーツサイズの決定
+        # ステップ1: ファイルサイズに応じた初期パーツサイズを決定
+        # バランス: ファイルが大きいほど、パーツサイズを大きくして API 呼び出しを減らす
         if file_size <= 500 * 1024 * 1024:  # 500MB以下
-            part_size = 10 * 1024 * 1024  # 10MB
+            part_size = 10 * 1024 * 1024  # 10MB (小ファイルは細かく分割)
         elif file_size <= 2 * 1024 * 1024 * 1024:  # 2GB以下
             part_size = 50 * 1024 * 1024  # 50MB
         elif file_size <= 5 * 1024 * 1024 * 1024:  # 5GB以下
             part_size = 100 * 1024 * 1024  # 100MB
         else:  # 5GB以上
-            part_size = 200 * 1024 * 1024  # 200MB
+            part_size = 200 * 1024 * 1024  # 200MB (大ファイルは大きく分割)
 
-        # パーツ数の計算
+        # ステップ2: パーツ数を計算 (天井関数を使用)
+        # 式: num_parts = ceil(file_size / part_size) = (file_size + part_size - 1) // part_size
+        # 例: 150MB / 10MB = 15パーツ、 151MB / 10MB = 16パーツ
         num_parts = (file_size + part_size - 1) // part_size
 
-        # パーツ数が最大を超える場合は調整
+        # ステップ3: パーツ数がMAX_PARTSを超える場合は調整
+        # MAX_PARTSを超えると、必要なパーツサイズを逆算する
+        # 式: part_size = ceil(file_size / MAX_PARTS)
         if num_parts > MAX_PARTS:
             part_size = (file_size + MAX_PARTS - 1) // MAX_PARTS
             num_parts = MAX_PARTS
 
-        # 最小パーツサイズを保証
+        # ステップ4: パーツサイズがMIN_PART_SIZEより小さい場合は統一
+        # S3の最小パーツサイズ (5MB) より小さくないようにする
         if part_size < MIN_PART_SIZE:
             part_size = MIN_PART_SIZE
             num_parts = (file_size + part_size - 1) // part_size
 
-        # 最後のパーツのサイズ
+        # ステップ5: 最後のパーツのサイズを計算
+        # 大抵は part_size と同じだが、ファイルが完全に分割できない場合は異なる
+        # 式: last_part_size = file_size - (part_size × (num_parts - 1))
+        # 例: 150MB、part_size=10MB、num_parts=15 → last_part_size = 150 - (10 × 14) = 10MB
         last_part_size = file_size - (part_size * (num_parts - 1))
 
         return {

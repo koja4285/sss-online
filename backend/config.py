@@ -1,6 +1,6 @@
 from typing import Optional
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     # Optional AWS configuration with sensible defaults
     aws_region: str = "us-east-1"
     s3_video_prefix: str = "videos"
+    supported_video_extensions: str  # カンマ区切りで対応拡張子を指定
+
+    # Multipart upload limits
+    multipart_min_part_size_mb: int  # S3の最小値は5MB (5未満は無効)
+    multipart_max_parts: int  # S3の上限は10,000
 
     # Optional AWS MediaConvert configuration (can be None if not using video processing)
     mediaconvert_role_arn: Optional[str] = None  # IAM role for MediaConvert
@@ -32,6 +37,12 @@ class Settings(BaseSettings):
     s3_output_prefix: str = "processed"  # Prefix for processed videos
     s3_thumbnail_prefix: str = "thumbnails"  # Prefix for thumbnails
 
+    # CORS
+    cors_origins: str = "http://localhost:5173"  # カンマ区切りで複数指定可
+
+    # Logging
+    log_level: str = "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+
     # Optional AWS CloudFront configuration (Week 3)
     cloudfront_domain_name: Optional[str] = (
         None  # CloudFront domain (e.g., d123456.cloudfront.net)
@@ -41,9 +52,7 @@ class Settings(BaseSettings):
         None  # Path to CloudFront private key file
     )
 
-    class Config:
-        env_file = ".env"
-        extra = "allow"  # 追加のフィールドを許可
+    model_config = SettingsConfigDict(env_file=".env", extra="allow")
 
 
 settings = Settings()  # pyright: ignore[reportCallIssue]

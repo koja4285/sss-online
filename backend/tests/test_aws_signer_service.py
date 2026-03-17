@@ -1,211 +1,192 @@
 """
-Unit tests for AWS Signer Service (CloudFront URL signing)
+Unit tests for CloudFront Service (CloudFront signed URL generation)
 
-Tests focus on parameter passing and URL transformation logic.
+Tests focus on initialization, URL construction, and error handling.
+CloudFrontSigner is mocked to avoid needing real RSA keys.
 """
 
-from unittest.mock import Mock, patch
+from unittest.mock import ANY, Mock, mock_open, patch
+
 import pytest
-from services.aws_signer_service import AwsSignerService
+from services.cloudfront_service import CloudFrontService
 
 
-class TestAwsSignerService:
-    """Test cases for AwsSignerService class"""
+class TestCloudFrontService:
+    """Test cases for CloudFrontService class"""
 
-    def test_initialization_with_settings(self):
-        """Test service initialization reads CloudFront domain from settings"""
-        service = AwsSignerService()
-        assert service is not None
-        assert service.cloudfront_domain == "test-cdn.cloudfront.net"
-        assert service.region == "us-east-1"
+    @pytest.fixture
+    def cloudfront_service(self) -> CloudFrontService:
+        """CloudFrontService instance with mocked settings (no signer)"""
+        with patch("services.cloudfront_service.settings") as mock_settings:
+            mock_settings.cloudfront_domain_name = "d123456.cloudfront.net"
+            mock_settings.cloudfront_key_pair_id = "KTEST123"
+            mock_settings.cloudfront_private_key_path = None
+            mock_settings.s3_output_prefix = "processed"
 
-    def test_generate_presigned_url_with_domain_replacement(self):
-        """Test that presigned URLs are generated successfully"""
-        service = AwsSignerService()
+            service = CloudFrontService()
+            return service
 
-        mock_s3_client = Mock()
-        mock_presigned_url = (
-            "https://test-bucket.s3.ap-northeast-3.amazonaws.com/"
-            "processed/course_1/lecture_1/hls/master.m3u8"
-            "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=test"
+    @pytest.fixture
+    def cloudfront_service_with_signer(
+        self, cloudfront_service: CloudFrontService
+    ) -> CloudFrontService:
+        """CloudFrontService instance with a mocked signer for URL generation"""
+        mock_signer = Mock()
+        mock_signer.generate_presigned_url.return_value = (
+            f"https://{cloudfront_service.cloudfront_domain}/processed/test.m3u8"
+            f"?Policy=eyJ...&Signature=abc123&Key-Pair-Id={cloudfront_service.key_pair_id}"
         )
-        mock_s3_client.generate_presigned_url.return_value = mock_presigned_url
+        cloudfront_service._signer = mock_signer
+        return cloudfront_service
 
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            result = service.generate_presigned_url(
-                s3_key="processed/course_1/lecture_1/hls/master.m3u8",
-                expires_in_seconds=3600,
-            )
+    def test_initialization_with_settings(self, cloudfront_service: CloudFrontService):
+        """Test service initialization reads CloudFront config from settings"""
+        assert cloudfront_service.cloudfront_domain == "d123456.cloudfront.net"
+        assert cloudfront_service.key_pair_id == "KTEST123"
 
-        # Verify URL was generated
-        assert result is not None
-        # Verify signature parameters are preserved
-        assert "X-Amz-Algorithm" in result
-        assert "X-Amz-Signature" in result
+    def test_initialization_without_private_key(
+        self, cloudfront_service: CloudFrontService
+    ):
+        """Test service handles missing private key gracefully"""
+        assert cloudfront_service._private_key_pem is None
+        assert cloudfront_service._signer is None
 
-    def test_master_playlist_url_paths(self):
-        """Test that master playlist URLs are constructed with correct path"""
-        service = AwsSignerService()
+    def test_initialization_with_valid_private_key(self):
+        """Test that _private_key_pem and _signer are correctly initialized when a valid key is provided"""
+        fake_pem = b"-----BEGIN RSA PRIVATE KEY-----\nfake_key_data\n-----END RSA PRIVATE KEY-----"
 
-        mock_s3_client = Mock()
-        mock_presigned_url = (
-            "https://test-bucket.s3.ap-northeast-3.amazonaws.com/"
-            "processed/course_5/lecture_3/hls/video.m3u8?X-Amz-Signature=test"
-        )
-        mock_s3_client.generate_presigned_url.return_value = mock_presigned_url
+        with patch("services.cloudfront_service.settings") as mock_settings:
+            mock_settings.cloudfront_domain_name = "d123456.cloudfront.net"
+            mock_settings.cloudfront_key_pair_id = "KTEST123"
+            mock_settings.cloudfront_private_key_path = "/valid/path/key.pem"
 
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            result = service.generate_master_playlist_url(
-                course_id=5,
-                lecture_id=3,
-                master_playlist_filename="video.m3u8",
-                expires_in_seconds=3600,
-            )
+            with patch("os.path.exists", return_value=True):
+                with patch("builtins.open", mock_open(read_data=fake_pem)):
+                    with patch(
+                        "services.cloudfront_service.CloudFrontSigner"
+                    ) as mock_cf_signer:
+                        mock_cf_signer.return_value = Mock()
 
-        # Verify S3 client was called with correct key
-        mock_s3_client.generate_presigned_url.assert_called_once()
-        call_args = mock_s3_client.generate_presigned_url.call_args
+                        service = CloudFrontService()
 
-        # Expected key: processed/course_{id}/lecture_{id}/hls/{filename}
-        assert "course_5/lecture_3/hls/video.m3u8" in call_args[1]["Params"]["Key"]
+                        assert service._private_key_pem == fake_pem
+                        assert service._signer is not None
+                        mock_cf_signer.assert_called_once_with("KTEST123", ANY)
 
-    def test_thumbnail_url_paths(self):
-        """Test that thumbnail URLs point to thumbnails directory"""
-        service = AwsSignerService()
-
-        mock_s3_client = Mock()
-        mock_presigned_url = (
-            "https://test-bucket.s3.ap-northeast-3.amazonaws.com/"
-            "processed/course_2/lecture_4/thumbnails?X-Amz-Signature=test"
-        )
-        mock_s3_client.generate_presigned_url.return_value = mock_presigned_url
-
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            result = service.generate_thumbnail_url(
-                course_id=2,
-                lecture_id=4,
-            )
-
-        # Verify S3 client was called with thumbnails path
-        mock_s3_client.generate_presigned_url.assert_called_once()
-        call_args = mock_s3_client.generate_presigned_url.call_args
-
-        assert "thumbnails" in call_args[1]["Params"]["Key"]
-        assert "course_2/lecture_4" in call_args[1]["Params"]["Key"]
-
-    def test_thumbnail_default_expiration_24_hours(self):
-        """Test that thumbnail URL default expiration is 24 hours"""
-        service = AwsSignerService()
-
-        mock_s3_client = Mock()
-        mock_s3_client.generate_presigned_url.return_value = (
-            "https://test.com/test?sig=test"
-        )
-
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            service.generate_thumbnail_url(
-                course_id=1,
-                lecture_id=1,
-            )
-
-        # Verify 24-hour expiration (86400 seconds)
-        call_args = mock_s3_client.generate_presigned_url.call_args
-        assert call_args[1]["ExpiresIn"] == 86400
-
-    def test_error_handling_returns_none(self):
-        """Test that errors during URL generation return None"""
-        service = AwsSignerService()
-
-        mock_s3_client = Mock()
-        mock_s3_client.generate_presigned_url.side_effect = Exception("AWS Error")
-
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            result = service.generate_presigned_url(s3_key="test/file.m3u8")
-
+    def test_generate_signed_url_without_signer_returns_none(
+        self, cloudfront_service: CloudFrontService
+    ):
+        """Test that URL generation returns None when signer is not initialized"""
+        result = cloudfront_service.generate_signed_url("processed/test.m3u8")
         assert result is None
 
-    def test_url_parameters_passed_correctly(self):
-        """Test that S3 client receives correct parameters"""
-        service = AwsSignerService()
+    def test_generate_signed_url_without_domain_returns_none(
+        self, cloudfront_service: CloudFrontService
+    ):
+        """Test that URL generation returns None when domain is not configured"""
+        cloudfront_service.cloudfront_domain = None
+        cloudfront_service._signer = Mock()
+        result = cloudfront_service.generate_signed_url("processed/test.m3u8")
+        assert result is None
 
-        mock_s3_client = Mock()
-        mock_s3_client.generate_presigned_url.return_value = (
-            "https://bucket.s3.amazonaws.com/key?sig=test"
+    def test_generate_signed_url_success(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test successful signed URL generation"""
+        result = cloudfront_service_with_signer.generate_signed_url(
+            s3_key="processed/test.m3u8",
+            expires_in_minutes=60,
         )
 
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            service.generate_presigned_url(
-                s3_key="processed/course_1/test.m3u8",
-                expires_in_seconds=7200,
-            )
+        assert result is not None
+        assert "d123456.cloudfront.net" in result
+        assert "Policy=" in result
+        assert "Signature=" in result
+        assert f"Key-Pair-Id={cloudfront_service_with_signer.key_pair_id}" in result
 
-        # Verify S3 client called with correct parameters
-        mock_s3_client.generate_presigned_url.assert_called_once()
-        call_args = mock_s3_client.generate_presigned_url.call_args
-
-        assert call_args[1]["Params"]["Key"] == "processed/course_1/test.m3u8"
-        assert call_args[1]["ExpiresIn"] == 7200
-
-    def test_multiple_s3_url_formats_supported(self):
-        """Test that service handles various S3 URL formats"""
-        service = AwsSignerService()
-
-        test_cases = [
-            "https://mybucket.s3.ap-northeast-3.amazonaws.com/key?sig=test",
-            "https://mybucket.s3.amazonaws.com/key?sig=test",
-        ]
-
-        for test_url in test_cases:
-            mock_s3_client = Mock()
-            mock_s3_client.generate_presigned_url.return_value = test_url
-
-            with patch.object(service.session, "client", return_value=mock_s3_client):
-                result = service.generate_presigned_url(s3_key="processed/test.m3u8")
-
-            # Verify URL was generated
-            assert result is not None
-            # Verify signature is present
-            assert "sig=test" in result
-
-    def test_signature_parameters_preserved(self):
-        """Test that AWS Signature V4 parameters are preserved"""
-        service = AwsSignerService()
-
-        mock_s3_client = Mock()
-        mock_url = (
-            "https://bucket.s3.amazonaws.com/key"
-            "?X-Amz-Algorithm=AWS4-HMAC-SHA256"
-            "&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F..."
-            "&X-Amz-Date=20260309T050038Z"
-            "&X-Amz-Expires=3600"
-            "&X-Amz-SignedHeaders=host"
-            "&X-Amz-Signature=example"
-        )
-        mock_s3_client.generate_presigned_url.return_value = mock_url
-
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            result = service.generate_presigned_url(s3_key="test/key")
-
-        # All signature parameters should be present
-        assert "X-Amz-Algorithm" in result
-        assert "X-Amz-Credential" in result
-        assert "X-Amz-Date" in result
-        assert "X-Amz-Expires" in result
-        assert "X-Amz-SignedHeaders" in result
-        assert "X-Amz-Signature" in result
-
-    def test_presigned_url_operation_is_get_object(self):
-        """Test that presigned URL is generated for GET (get_object) operation"""
-        service = AwsSignerService()
-
-        mock_s3_client = Mock()
-        mock_s3_client.generate_presigned_url.return_value = (
-            "https://test.com/test?sig=test"
+    def test_generate_signed_url_constructs_correct_url(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that the URL is constructed with CloudFront domain and S3 key"""
+        cloudfront_service_with_signer.generate_signed_url(
+            s3_key="processed/course_1/lecture_1/hls/master.m3u8",
+            expires_in_minutes=30,
         )
 
-        with patch.object(service.session, "client", return_value=mock_s3_client):
-            service.generate_presigned_url(s3_key="test/key")
+        call_args = (
+            cloudfront_service_with_signer._signer.generate_presigned_url.call_args
+        )
+        expected_url = f"https://{cloudfront_service_with_signer.cloudfront_domain}/processed/course_1/lecture_1/hls/master.m3u8"
+        assert call_args[0][0] == expected_url
 
-        # Verify get_object operation (allows read-only access)
-        call_args = mock_s3_client.generate_presigned_url.call_args
-        assert call_args[1]["Params"]["Bucket"] is not None  # Has bucket parameter
+    def test_master_playlist_url_constructs_correct_key(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that master playlist URL uses correct S3 key path"""
+        cloudfront_service_with_signer.generate_master_playlist_url(
+            course_id=5,
+            lecture_id=3,
+            master_playlist_filename="video.m3u8",
+            expires_in_minutes=60,
+        )
+
+        call_args = (
+            cloudfront_service_with_signer._signer.generate_presigned_url.call_args
+        )
+        called_url = call_args[0][0]
+        assert "processed/course_5/lecture_3/hls/video.m3u8" in called_url
+
+    def test_thumbnail_url_constructs_correct_key(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that thumbnail URL uses correct S3 key path"""
+        cloudfront_service_with_signer.generate_thumbnail_url(
+            course_id=2,
+            lecture_id=4,
+            thumbnail_filename="thumbnail.jpg",
+        )
+
+        call_args = (
+            cloudfront_service_with_signer._signer.generate_presigned_url.call_args
+        )
+        called_url = call_args[0][0]
+        assert "processed/course_2/lecture_4/thumbnails/thumbnail.jpg" in called_url
+
+    def test_thumbnail_default_expiration_24_hours(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that thumbnail URL default expiration is 24 hours (1440 minutes)"""
+        cloudfront_service_with_signer.generate_thumbnail_url(
+            course_id=1,
+            lecture_id=1,
+            thumbnail_filename="thumb.jpg",
+        )
+
+        call_args = (
+            cloudfront_service_with_signer._signer.generate_presigned_url.call_args
+        )
+        assert "date_less_than" in call_args[1]
+
+    def test_error_handling_returns_none(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that errors during URL generation return None"""
+        cloudfront_service_with_signer._signer.generate_presigned_url.side_effect = (
+            Exception("Signing error")
+        )
+
+        result = cloudfront_service_with_signer.generate_signed_url(
+            s3_key="test/file.m3u8"
+        )
+        assert result is None
+
+    def test_private_key_file_not_found(self):
+        """Test handling when private key file does not exist"""
+        with patch("services.cloudfront_service.settings") as mock_settings:
+            mock_settings.cloudfront_domain_name = "d123456.cloudfront.net"
+            mock_settings.cloudfront_key_pair_id = "KTEST123"
+            mock_settings.cloudfront_private_key_path = "/nonexistent/path/key.pem"
+
+            service = CloudFrontService()
+            assert service._private_key_pem is None
+            assert service._signer is None

@@ -5,6 +5,10 @@ from fastapi.security.utils import get_authorization_scheme_param
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class AuthMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
@@ -15,6 +19,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         public_path_patterns = [
             "/login",
             "/auth/*",
+            "/health*",
             "/docs*",
             "/openapi.json",
         ]
@@ -34,10 +39,11 @@ class AuthMiddleware(BaseHTTPMiddleware):
         if scheme.lower() != "bearer" or not token:
             return credentials_exception
 
+        db = SessionLocal()
         try:
-            db = SessionLocal()
             get_current_user_from_token(token, db)
-        except Exception as e:
+        except Exception:
+            logger.warning("認証失敗: path=%s", path)
             return credentials_exception
         finally:
             db.close()

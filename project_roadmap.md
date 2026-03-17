@@ -104,84 +104,110 @@ frontend/ (後で統合)
 
 ---
 
-### **Week 3: CloudFront CDN配信** 📡 **次のステップ（バックエンドのみ）**
+### **Week 3: CloudFront CDN配信** ✅ **完了**
 
-**実装予定**: Week 2完了後  
-**目標**: 署名付きURL生成とセキュアな動画配信API
+**実装期間**: 完了済み  
+**ステータス**: ✅ バックエンド完了・フロントエンドは後で統合
 
-#### バックエンド実装予定:
-- [ ] CloudFront署名付きURL生成サービス
-  - [ ] セキュアな動画アクセス制御API
-  - [ ] 時間制限付きURL生成
-  - [ ] IPアドレス制限（オプション）
-- [ ] CloudFront設定管理API
-  - [ ] ディストリビューション情報取得
-  - [ ] キャッシュ無効化API
-- [ ] HLS配信用エンドポイント
-  - [ ] 署名付きマスターplaylist取得
-  - [ ] 視聴権限チェック
-  - [ ] アクセスログ記録
-
-#### インフラ設定:
-- [ ] CloudFrontディストリビューション作成
-  - [ ] HLS配信用設定
-  - [ ] カスタムドメイン設定
-  - [ ] SSL証明書（ACM）
-- [ ] キャッシュ最適化
-  - [ ] HLSマニフェストのキャッシュ設定
-  - [ ] 動画セグメントのキャッシュ設定
+#### バックエンド実装済み:
+- ✅ CloudFront署名付きURL生成サービス
+  - セキュアな動画アクセス制御API
+  - 時間制限付きURL生成
+- ✅ HLS配信用エンドポイント
+  - 署名付きマスターplaylist取得
+  - 視聴権限チェック
+- ✅ CloudFrontディストリビューション設定済み
 
 #### フロントエンド（後で実装）:
 - HLSプレイヤー統合（Video.js / HLS.js）
 - アダプティブストリーミングUI
 - 品質選択UI
 
-#### 技術スタック:
-- AWS CloudFront
-- AWS Certificate Manager
-- Python cryptography（署名生成）
-- CloudFront Key Pairs
-
-#### 成果物予定:
+#### 成果物:
 ```
 backend/
   services/cloudfront_service.py
   routers/video_streaming.py
-  middleware/streaming_auth.py
+  config.py (拡張: CloudFront設定追加)
 ```
 
 ---
 
-### **Week 4: バックエンド本番デプロイ** ☁️
+### **Week 4: バックエンド本番デプロイ準備** ✅ **完了**
 
-**実装予定**: Week 3完了後  
-**目標**: スケーラブルなバックエンド環境を構築
+**実装期間**: 完了済み  
+**ステータス**: ✅ Docker化・CI/CD・ヘルスチェック・ログ設定完了
+
+#### 実装済み:
+- ✅ ヘルスチェックエンドポイント
+  - `GET /health` — ALB/ECS用軽量チェック
+  - `GET /health/detailed` — DB/S3/CloudFront接続確認
+- ✅ 構造化ログ設定
+  - JSON形式ログ（CloudWatch Logs対応）
+  - 環境変数 `LOG_LEVEL` で制御
+- ✅ CORS環境変数化
+  - `CORS_ORIGINS` でカンマ区切り複数指定可
+- ✅ Dockerfile（マルチステージビルド）
+  - Python 3.13-slimベース
+  - 非 rootユーザー実行
+  - ヘルスチェック付き
+- ✅ docker-compose.yml更新
+  - backendサービス追加
+  - MySQL healthcheck付き依存関係
+- ✅ 依存パッケージ分離
+  - `requirements.txt` (本番用)
+  - `requirements-dev.txt` (テスト・開発用)
+- ✅ GitHub Actions CI
+  - `backend-test.yml` — PR/push時にテスト自動実行
+  - MySQLサービスコンテナでテスト
+- ✅ GitHub Actions CD（骨組み）
+  - `backend-deploy.yml` — ECRプッシュ + ECSデプロイ
+  - AWSリソース作成は次フェーズ
+- ✅ DB接続プール最適化
+  - `pool_size=10`, `max_overflow=20`, `pool_recycle=3600`
+  - `pool_pre_ping=True`（切断済み接続自動回復）
+- ✅ 認証ミドルウェア改善
+  - DBセッションのfinallyでの確実なclose
+  - ログ追加
+
+#### 成果物:
+```
+backend/
+  Dockerfile
+  .dockerignore
+  logging_config.py
+  routers/health.py
+  config.py (拡張: CORS_ORIGINS, LOG_LEVEL)
+  db.py (拡張: 接続プール設定)
+  main.py (拡張: ログ初期化, CORS環境変数化)
+  middleware/auth_middleware.py (改善)
+requirements.txt (本番用に分離)
+requirements-dev.txt (新規)
+docker-compose.yml (拡張)
+.github/workflows/backend-test.yml (新規)
+.github/workflows/backend-deploy.yml (新規)
+```
+
+---
+
+### **Week 5: AWSリソース作成・初回デプロイ** ☁️
+
+**実装予定**: Week 4完了後  
+**目標**: AWS上で実際に動作する環境を構築
 
 #### 実装予定:
-- [ ] インフラ構築
-  - [ ] AWS ECS/Fargate または Lambda
-  - [ ] RDS (MySQL) セットアップ
+- [ ] AWSリソース作成
+  - [ ] ECRリポジトリ作成
+  - [ ] ECSクラスター + Fargateサービス
   - [ ] Application Load Balancer
-  - [ ] Auto Scaling設定
+  - [ ] セキュリティグループ設定
+- [ ] 初回デプロイ
+  - [ ] GitHub Secrets設定 (AWS認証情報)
+  - [ ] CDワークフロー実行確認
+  - [ ] ヘルスチェック動作確認
 - [ ] 環境変数管理
-  - [ ] AWS Secrets Manager
-  - [ ] Parameter Store
-- [ ] CI/CDパイプライン
-  - [ ] GitHub Actions設定
-  - [ ] Docker イメージビルド
-  - [ ] 自動デプロイメント
-- [ ] データベース移行
-  - [ ] Alembicマイグレーション
-  - [ ] RDSへのデータ移行
-- [ ] 監視・ログ
-  - [ ] CloudWatch Logs
-  - [ ] エラー通知（SNS/Slack）
-
-#### 技術スタック:
-- AWS ECS/Fargate
-- AWS RDS (MySQL)
-- GitHub Actions
-- Docker
+  - [ ] AWS Secrets Manager または Parameter Store
+  - [ ] 本番用環境変数設定
 
 #### インフラ構成:
 ```
@@ -189,19 +215,39 @@ Internet
     ↓
 ALB (Load Balancer)
     ↓
-ECS (FastAPI)
+ECS/Fargate (FastAPI)
     ↓
-RDS (MySQL)
+MySQL (Docker内) → 後でRDSに移行
     ↓
 S3 (動画ストレージ)
 ```
 
 ---
 
-### **Week 5: 最適化・監視・セキュリティ** 🔒
+### **Week 5.5: RDS移行** 🗄️
 
-**実装予定**: Week 4完了後  
-**目標**: 本番運用に向けたバックエンド最終調整
+**実装予定**: Week 5完了後  
+**目標**: ローカルMySQLからAWS RDSへの移行
+
+#### 実装予定:
+- [ ] RDSインスタンス作成
+  - [ ] MySQL 8.0インスタンス (t3.micro 開発用)
+  - [ ] セキュリティグループ設定
+  - [ ] サブネット設定
+- [ ] データ移行
+  - [ ] Alembicマイグレーション本番実行
+  - [ ] 既存データの移行
+  - [ ] 接続文字列切り替え
+- [ ] バックアップ設定
+  - [ ] RDS自動バックアップ
+  - [ ] 手動スナップショット手順
+
+---
+
+### **Week 7: 最適化・監視・セキュリティ** 🔒
+
+**実装予定**: Week 5.5完了後  
+**目標**: 本番運用に向けた最終調整
 
 #### 実装予定:
 - [ ] パフォーマンス最適化
@@ -213,29 +259,9 @@ S3 (動画ストレージ)
   - [ ] CloudWatch ダッシュボード
   - [ ] カスタムメトリクス
   - [ ] アラート設定（CPU, メモリ, エラー率）
-  - [ ] ログ分析
 - [ ] セキュリティ強化
   - [ ] IAMロール最小権限化
-  - [ ] セキュリティグループ設定
   - [ ] WAF設定（オプション）
-  - [ ] 定期的なセキュリティスキャン
-- [ ] 動画分析API
-  - [ ] 視聴回数トラッキング
-  - [ ] 視聴完了率
-  - [ ] ユーザー行動分析API
-- [ ] バックアップ・災害復旧
-  - [ ] RDS自動バックアップ
-  - [ ] S3バージョニング
-  - [ ] 復旧手順書作成
-
-#### 技術スタック:
-- AWS CloudWatch
-- AWS X-Ray（トレーシング）
-- AWS Config（コンプライアンス）
-
----
-
-### **Week 6以降: フロントエンド開発** 🌐
 
 **実装予定**: バックエンド完成後  
 **目標**: 完全なフロントエンド統合
@@ -328,12 +354,14 @@ AWS
 ### バックエンド開発フェーズ
 - ✅ **Week 1完了**: S3マルチパートアップロード
 - ✅ **Week 2完了**: 動画処理パイプライン
-- 🔄 **Week 3開始準備**: CloudFront CDN配信
-- 📅 **Week 4予定**: バックエンドデプロイ
-- 📅 **Week 5予定**: 最適化・監視
+- ✅ **Week 3完了**: CloudFront CDN配信
+- ✅ **Week 4完了**: バックエンド本番デプロイ準備
+- 📅 **Week 5予定**: AWSリソース作成・初回デプロイ
+- 📅 **Week 5.5予定**: RDS移行
+- 📅 **Week 6予定**: 最適化・監視
 
 ### フロントエンド開発フェーズ
-- 📅 **Week 6以降**: フロントエンド統合・デプロイ
+- 📅 **Week 7以降**: フロントエンド統合・デプロイ
 
 ---
 
@@ -374,6 +402,6 @@ AWS
 
 ---
 
-**最終更新**: 2025年12月25日  
-**プロジェクトステータス**: Week 2完了（バックエンド）、Week 3開始準備完了  
+**最終更新**: 2026年3月10日  
+**プロジェクトステータス**: Week 4完了（バックエンド）、Week 5開始準備完了  
 **開発方針**: バックエンド先行開発 → フロントエンド統合

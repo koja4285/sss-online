@@ -21,6 +21,10 @@ class S3Service:
             )
             self.bucket_name = settings.aws_s3_bucket_name
             self.video_prefix = settings.s3_video_prefix
+            self.supported_extensions = [
+                ext.strip().lower()
+                for ext in settings.supported_video_extensions.split(",")
+            ]
         except NoCredentialsError:
             logger.error("AWS credentials not found")
             raise
@@ -28,17 +32,33 @@ class S3Service:
             logger.error(f"Error initializing S3 service: {e}")
             raise
 
+    def validate_file_extension(self, filename: str) -> str:
+        """ファイル拡張子を検証し、対応する拡張子を返す。未対応の場合はValueErrorを発生させる"""
+        if "." not in filename:
+            raise ValueError(
+                f"ファイル拡張子がありません: {filename} "
+                f"(対応形式: {', '.join('.' + ext for ext in self.supported_extensions)})"
+            )
+
+        file_extension = filename.rsplit(".", 1)[-1].lower()
+        if file_extension not in self.supported_extensions:
+            raise ValueError(
+                f"未対応のファイル形式です: .{file_extension} "
+                f"(対応形式: {', '.join('.' + ext for ext in self.supported_extensions)})"
+            )
+        return file_extension
+
     def generate_unique_filename(
         self, original_filename: str, course_id: int, lecture_id: int
     ) -> str:
         """Generate a unique filename for the video file using original name + collision prevention"""
+        file_extension = self.validate_file_extension(original_filename)
+
         # Extract filename without extension
         if "." in original_filename:
             name_part = ".".join(original_filename.split(".")[:-1])
-            file_extension = original_filename.split(".")[-1]
         else:
             name_part = original_filename
-            file_extension = "mp4"
 
         # Clean the filename (remove special characters, spaces)
         clean_name = "".join(
@@ -96,6 +116,9 @@ class S3Service:
         except ClientError as e:
             logger.error(f"Error uploading to S3: {e}")
             return {"success": False, "error": f"S3 upload failed: {str(e)}"}
+        except ValueError as e:
+            logger.warning(f"Invalid file extension: {e}")
+            return {"success": False, "error": str(e)}
         except Exception as e:
             logger.error(f"Unexpected error during S3 upload: {e}")
             return {"success": False, "error": f"Upload failed: {str(e)}"}

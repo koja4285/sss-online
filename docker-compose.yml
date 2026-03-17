@@ -8,6 +8,31 @@ services:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: fastapi-backend
+    env_file:
+      - ./backend/.env
+    environment:
+      # Docker内ではmysqlサービス名でDB接続
+      - DB_HOST=mysql
+      - DATABASE_URL=mysql+pymysql://testuser:testpass@mysql:3306/testdb?charset=utf8mb4
+    ports:
+      - "8000:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./backend/uploads:/app/uploads
 
 volumes:
   mysql_data:

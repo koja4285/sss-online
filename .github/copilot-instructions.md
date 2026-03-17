@@ -62,3 +62,8 @@ This is a FastAPI and React/TypeScript project with specific coding conventions 
 - Separate business logic from UI components
 - Maintain clear folder structure
 - Follow the established project architecture
+
+## Configuration Management
+- Do NOT add default values in `config.py` — this avoids accidentally exposing system limits or secrets in source code
+- Set all default values in `.env` instead
+- Document each setting with a comment explaining valid values and constraints

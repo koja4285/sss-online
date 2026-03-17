@@ -3,6 +3,7 @@ from typing import Optional
 
 from db import Base
 from fastapi_camelcase import CamelModel
+from pydantic import ConfigDict
 from sqlalchemy import BigInteger, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -72,5 +73,4 @@ class LectureResponse(CamelModel):
     created_date: datetime
     updated_date: Optional[datetime]
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

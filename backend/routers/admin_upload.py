@@ -324,7 +324,7 @@ async def get_multipart_upload_urls(
             )
 
         urls = s3_multipart_service.generate_presigned_upload_part_urls(
-            key=request.key,
+            s3_object_key=request.key,
             upload_id=request.upload_id,
             num_parts=request.num_parts,
             expires_in=3600,  # 1時間
@@ -374,7 +374,7 @@ async def complete_multipart_upload(
             raise HTTPException(status_code=400, detail="パーツ番号が不連続です")
 
         result = s3_multipart_service.complete_multipart_upload(
-            key=request.key, upload_id=request.upload_id, parts=request.parts
+            s3_object_key=request.key, upload_id=request.upload_id, parts=request.parts
         )
 
         # 動画のメタデータを取得
@@ -492,7 +492,7 @@ async def abort_multipart_upload(
     """
     try:
         result = s3_multipart_service.abort_multipart_upload(
-            key=request.key, upload_id=request.upload_id
+            s3_object_key=request.key, upload_id=request.upload_id
         )
 
         logger.info(f"Multipart upload aborted: {request.key}")

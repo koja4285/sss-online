@@ -1,4 +1,5 @@
 from fastapi_camelcase import CamelModel
+from pydantic import ConfigDict
 from sqlalchemy import Column, BigInteger, String, Text, DateTime, Integer
 from sqlalchemy.sql import func
 from db import Base
@@ -46,5 +47,4 @@ class CourseResponse(CamelModel):
     lecture_count: Optional[int] = 0
     user_ids: Optional[List[int]] = []
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)

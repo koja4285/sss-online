@@ -8,12 +8,12 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from auth.auth import get_current_user
 from db import get_db
-from services.aws_signer_service import aws_signer_service
+from services.cloudfront_service import cloudfront_service
 from crud.video_processing_crud import get_latest_by_lecture_id
 from models.lecture import Lecture
 
@@ -28,13 +28,14 @@ class SignedUrlResponse(BaseModel):
     url: str
     expires_in_minutes: int
 
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        json_schema_extra={
             "example": {
                 "url": "https://d123abc456.cloudfront.net/processed/lecture_1/hls/master.m3u8?Policy=...",
                 "expires_in_minutes": 60,
             }
         }
+    )
 
 
 @router.get(
@@ -90,11 +91,11 @@ def get_hls_stream_url(
             )
 
         # 署名付きURLを生成
-        signed_url = aws_signer_service.generate_master_playlist_url(
+        signed_url = cloudfront_service.generate_master_playlist_url(
             course_id=course_id,
             lecture_id=lecture_id,
             master_playlist_filename=video_processing.master_playlist_name,
-            expires_in_seconds=expires_in_minutes * 60,  # Convert minutes to seconds
+            expires_in_minutes=expires_in_minutes,
         )
 
         if not signed_url:
@@ -148,10 +149,11 @@ def get_thumbnail_url(
             raise HTTPException(status_code=404, detail="講義が見つかりません")
 
         # 24時間有効のサムネイルURL
-        signed_url = aws_signer_service.generate_thumbnail_url(
+        signed_url = cloudfront_service.generate_thumbnail_url(
             course_id=course_id,
             lecture_id=lecture_id,
-            expires_in_seconds=1440 * 60,  # 24 hours in seconds
+            thumbnail_filename="thumbnail.jpg",
+            expires_in_minutes=1440,  # 24時間
         )
 
         if not signed_url:
