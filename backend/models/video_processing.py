@@ -1,4 +1,5 @@
 import enum
+import uuid
 from datetime import datetime
 from typing import Optional
 
@@ -33,6 +34,13 @@ class VideoProcessing(Base):
     id: Mapped[int] = mapped_column(
         "VideoProcessingId", BigInteger, primary_key=True, autoincrement=True
     )
+    video_processing_key: Mapped[str] = mapped_column(
+        "VideoProcessingKey",
+        String(36),
+        unique=True,
+        nullable=False,
+        default=lambda: str(uuid.uuid4()),
+    )
     lecture_id: Mapped[int] = mapped_column("LectureId", BigInteger, nullable=False)
     status: Mapped[ProcessingStatus] = mapped_column(
         "Status",
@@ -65,7 +73,7 @@ class VideoProcessing(Base):
 
 
 class VideoProcessingBase(CamelModel):
-    lecture_id: int
+    lecture_key: str
     status: ProcessingStatus = ProcessingStatus.PENDING
 
     @field_validator("status", mode="before")
@@ -77,8 +85,11 @@ class VideoProcessingBase(CamelModel):
         return v
 
 
-class VideoProcessingCreate(VideoProcessingBase):
-    pass
+class VideoProcessingCreate(CamelModel):
+    """Internal schema for CRUD layer — uses internal lecture_id."""
+
+    lecture_id: int
+    status: ProcessingStatus = ProcessingStatus.PENDING
 
 
 class VideoProcessingUpdate(CamelModel):
@@ -99,8 +110,8 @@ class VideoProcessingUpdate(CamelModel):
 
 
 class VideoProcessingResponse(CamelModel):
-    id: int
-    lecture_id: int
+    video_processing_key: str
+    lecture_key: str
     status: ProcessingStatus
     job_id: Optional[str] = None
     output_urls: Optional[str] = None
@@ -111,8 +122,8 @@ class VideoProcessingResponse(CamelModel):
 
 
 class VideoProcessingDetailResponse(CamelModel):
-    id: int
-    lecture_id: int
+    video_processing_key: str
+    lecture_key: str
     status: ProcessingStatus
     job_id: Optional[str] = None
     hls_url: Optional[str] = None  # HLS master playlist URL (presigned)

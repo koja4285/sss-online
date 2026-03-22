@@ -6,22 +6,22 @@ import { apiClient } from "../../api/apiClient";
 import { User } from "../../types/user";
 
 const AdminUserEdit: React.FC = () => {
-    const { userId } = useSearch({ from: "/admin/user/edit" });
+    const { userKey } = useSearch({ from: "/admin/user/edit" });
     const navigate = useNavigate();
     const { register, handleSubmit, reset } = useForm<User>();
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (!userId) {
-            setError("ユーザーIDが指定されていません。");
+        if (!userKey) {
+            setError("ユーザーキーが指定されていません。");
             setLoading(false);
             return;
         }
 
         const fetchUser = async () => {
             try {
-                const response = await apiClient.get(`/admin/users/${userId}`);
+                const response = await apiClient.get(`/admin/users/${userKey}`);
                 reset(response.data);
             } catch (err: any) {
                 setError("ユーザー情報の取得に失敗しました。");
@@ -31,11 +31,11 @@ const AdminUserEdit: React.FC = () => {
         };
 
         fetchUser();
-    }, [userId, reset]);
+    }, [userKey, reset]);
 
     const onSubmit = async (formData: User) => {
         try {
-            await apiClient.put(`/admin/users/${userId}`, formData);
+            await apiClient.put(`/admin/users/${userKey}`, formData);
             toast.success("ユーザー情報を更新しました！");
             navigate({ to: "/admin/users" });
         } catch (err: any) {
@@ -47,7 +47,7 @@ const AdminUserEdit: React.FC = () => {
         if (!confirm("本当にこのユーザーを削除しますか？")) return;
 
         try {
-            await apiClient.delete(`/admin/users/${userId}`);
+            await apiClient.delete(`/admin/users/${userKey}`);
             toast.success("ユーザーを削除しました！");
             navigate({ to: "/admin/users" });
         } catch (err) {

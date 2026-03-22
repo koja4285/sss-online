@@ -116,8 +116,8 @@ async function uploadPartWithRetry(
  */
 export class MultipartUploader {
     private file: File;
-    private courseId: number;
-    private lectureId: number;
+    private courseKey: string;
+    private lectureKey: string;
     private onProgress?: (progress: UploadProgress) => void;
 
     private uploadId: string | null = null;
@@ -129,13 +129,13 @@ export class MultipartUploader {
 
     constructor(
         file: File,
-        courseId: number,
-        lectureId: number,
+        courseKey: string,
+        lectureKey: string,
         onProgress?: (progress: UploadProgress) => void
     ) {
         this.file = file;
-        this.courseId = courseId;
-        this.lectureId = lectureId;
+        this.courseKey = courseKey;
+        this.lectureKey = lectureKey;
         this.onProgress = onProgress;
     }
 
@@ -152,8 +152,8 @@ export class MultipartUploader {
                 filename: this.file.name,
                 file_size: this.file.size,
                 content_type: this.file.type,
-                course_id: this.courseId,
-                lecture_id: this.lectureId,
+                course_key: this.courseKey,
+                lecture_key: this.lectureKey,
             });
 
             this.uploadId = initResponse.data.uploadId;
@@ -327,10 +327,10 @@ export class MultipartUploader {
  */
 export async function uploadVideoMultipart(
     file: File,
-    courseId: number,
-    lectureId: number,
+    courseKey: string,
+    lectureKey: string,
     onProgress?: (progress: UploadProgress) => void
 ): Promise<UploadResult> {
-    const uploader = new MultipartUploader(file, courseId, lectureId, onProgress);
+    const uploader = new MultipartUploader(file, courseKey, lectureKey, onProgress);
     return await uploader.upload();
 }

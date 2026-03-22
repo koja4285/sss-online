@@ -5,11 +5,11 @@ export enum LectureKind {
 }
 
 export interface Lecture {
-    id: number;
+    lectureKey: string;
     title: string;
     kind?: LectureKind;
-    courseId: number;
-    parentLectureId?: number;
+    courseKey: string;
+    parentLectureKey?: string;
     url?: string;
     fileName?: string;
     left?: number;
@@ -25,7 +25,7 @@ export interface LectureCreate {
     url?: string;
     fileName?: string;
     sortNo?: number;
-    parentLectureId?: number;
+    parentLectureKey?: string;
 }
 
 export interface LectureUpdate {
@@ -34,5 +34,5 @@ export interface LectureUpdate {
     url?: string;
     fileName?: string;
     sortNo?: number;
-    parentLectureId?: number;
+    parentLectureKey?: string;
 }

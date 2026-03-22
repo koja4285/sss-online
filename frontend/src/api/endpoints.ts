@@ -3,6 +3,6 @@ export const endpoints = {
     adminUserAdd: "/admin/users",
     adminUserEdit: "/admin/users",
     videos: "/videos",
-    videoDetail: (id: number) => `/videos/${id}`,
+    videoDetail: (key: string) => `/videos/${key}`,
     // 他APIもここに追加
 };

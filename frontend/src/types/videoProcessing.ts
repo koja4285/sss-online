@@ -6,8 +6,8 @@
 export type ProcessingStatus = 'pending' | 'processing' | 'completed' | 'failed';
 
 export interface VideoProcessing {
-    id: number;
-    lectureId: number;
+    videoProcessingKey: string;
+    lectureKey: string;
     status: ProcessingStatus;
     jobId?: string;
     outputUrls?: string; // JSON string
@@ -18,14 +18,11 @@ export interface VideoProcessing {
 }
 
 export interface VideoProcessingDetail {
-    id: number;
-    lectureId: number;
+    videoProcessingKey: string;
+    lectureKey: string;
     status: ProcessingStatus;
     jobId?: string;
-    outputUrls?: {
-        hlsMasterUrl?: string;
-        thumbnailUrl?: string;
-    };
+    hlsUrl?: string;
     thumbnailUrl?: string;
     errorMessage?: string;
     createdDate: string;
@@ -46,7 +43,7 @@ export interface ProcessingStats {
 }
 
 export interface StartProcessingRequest {
-    lectureId: number;
+    lectureKey: string;
 }
 
 export interface StartProcessingResponse extends VideoProcessing { }

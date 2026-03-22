@@ -2,9 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from auth.auth import require_admin
+from crud.key_utils import resolve_key, resolve_keys_batch, validate_key
 from db import get_db
 from models.course import Course, CourseCreate, CourseResponse, CourseUpdate
 from models.lecture import Lecture
+from models.user import User
 from models.user_course import UserCourse
 
 router = APIRouter(prefix="/admin/courses", tags=["Admin Courses"])
@@ -26,49 +28,67 @@ def get_all_courses(
         .all()
     )
 
-    responses = []
-    for course, user_count, lecture_count in results:
+    # Collect all user IDs across all courses for batch resolution
+    all_user_ids: set[int] = set()
+    course_user_ids: dict[int, list[int]] = {}
+    for course_obj, _, _ in results:
         user_courses = (
-            db.query(UserCourse).filter(UserCourse.course_id == course.id).all()
+            db.query(UserCourse).filter(UserCourse.course_id == course_obj.id).all()
         )
-        user_ids = [uc.user_id for uc in user_courses if uc.user_id is not None]
+        uids = [uc.user_id for uc in user_courses if uc.user_id is not None]
+        course_user_ids[course_obj.id] = uids
+        all_user_ids.update(uids)
+
+    # Batch resolve user IDs to keys
+    user_key_map = resolve_keys_batch(
+        db, User, User.user_key, User.id, list(all_user_ids)
+    )
+
+    responses = []
+    for course_obj, user_count, lecture_count in results:
+        uids = course_user_ids[course_obj.id]
+        user_keys = [user_key_map[uid] for uid in uids if uid in user_key_map]
         responses.append(
             CourseResponse(
-                id=course.id,
-                title=course.title,
-                description=course.description,
-                created_date=course.created_date,
-                updated_date=course.updated_date,
-                sort_no=course.sort_no,
+                course_key=course_obj.course_key,
+                title=course_obj.title,
+                description=course_obj.description,
+                created_date=course_obj.created_date,
+                updated_date=course_obj.updated_date,
+                sort_no=course_obj.sort_no,
                 user_count=user_count,
                 lecture_count=lecture_count,
-                user_ids=user_ids,
+                user_keys=user_keys,
             )
         )
     return responses
 
 
-@router.get("/{course_id}", response_model=CourseResponse)
+@router.get("/{course_key}", response_model=CourseResponse)
 def read_course_by_id(
-    course_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
+    course_key: str, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
 ):
-    db_course = db.query(Course).filter(Course.id == course_id).first()
-    if not db_course:
-        raise HTTPException(status_code=404, detail="Course not found")
+    db_course = resolve_key(db, Course, Course.course_key, course_key)
 
     # Get user IDs and counts for the specific course
-    user_courses = db.query(UserCourse).filter(UserCourse.course_id == course_id).all()
+    user_courses = (
+        db.query(UserCourse).filter(UserCourse.course_id == db_course.id).all()
+    )
     user_ids = [uc.user_id for uc in user_courses if uc.user_id is not None]
     user_count = len(user_ids)
 
+    # Batch resolve user IDs to keys
+    user_key_map = resolve_keys_batch(db, User, User.user_key, User.id, user_ids)
+    user_keys = [user_key_map[uid] for uid in user_ids if uid in user_key_map]
+
     lecture_count = (
         db.query(func.count(Lecture.id.distinct()))
-        .filter(Lecture.course_id == course_id)
+        .filter(Lecture.course_id == db_course.id)
         .scalar()
     )
 
     return CourseResponse(
-        id=db_course.id,
+        course_key=db_course.course_key,
         title=db_course.title,
         description=db_course.description,
         created_date=db_course.created_date,
@@ -76,7 +96,7 @@ def read_course_by_id(
         sort_no=db_course.sort_no,
         user_count=user_count,
         lecture_count=lecture_count,
-        user_ids=user_ids,
+        user_keys=user_keys,
     )
 
 
@@ -92,20 +112,22 @@ def create_course(
     db.add(db_course)
     db.flush()  # Get the course ID without committing
 
-    # Add user course relationships if users are specified
-    if course.user_ids:
-        for user_id in course.user_ids:
-            user_course = UserCourse(user_id=user_id, course_id=db_course.id)
+    # Resolve user keys to internal IDs and create relationships
+    resolved_user_keys: list[str] = []
+    if course.user_keys:
+        for u_key in course.user_keys:
+            user = resolve_key(db, User, User.user_key, u_key)
+            user_course = UserCourse(user_id=user.id, course_id=db_course.id)
             db.add(user_course)
+            resolved_user_keys.append(u_key)
 
     db.commit()
     db.refresh(db_course)
 
-    # Get counts for the new course
-    user_count = len(course.user_ids) if course.user_ids else 0
+    user_count = len(resolved_user_keys)
 
     return CourseResponse(
-        id=db_course.id,
+        course_key=db_course.course_key,
         title=db_course.title,
         description=db_course.description,
         created_date=db_course.created_date,
@@ -113,54 +135,58 @@ def create_course(
         sort_no=db_course.sort_no,
         user_count=user_count,
         lecture_count=0,  # New course has no lectures
-        user_ids=course.user_ids or [],
+        user_keys=resolved_user_keys,
     )
 
 
-@router.put("/{course_id}", response_model=CourseResponse)
+@router.put("/{course_key}", response_model=CourseResponse)
 def update_course(
-    course_id: int,
+    course_key: str,
     course_update: CourseUpdate,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    db_course = db.query(Course).filter(Course.id == course_id).first()
-    if not db_course:
-        raise HTTPException(status_code=404, detail="Course not found")
+    db_course = resolve_key(db, Course, Course.course_key, course_key)
 
     update_data = course_update.dict(exclude_unset=True)
-    user_ids = update_data.pop("user_ids", None)
+    user_keys = update_data.pop("user_keys", None)
 
     # Update course fields
     for field, value in update_data.items():
         setattr(db_course, field, value)
 
-    # Update user course relationships if user_ids is provided
-    if user_ids is not None:
+    # Update user course relationships if user_keys is provided
+    if user_keys is not None:
         # Remove existing relationships
-        db.query(UserCourse).filter(UserCourse.course_id == course_id).delete()
+        db.query(UserCourse).filter(UserCourse.course_id == db_course.id).delete()
 
-        # Add new relationships
-        for user_id in user_ids:
-            user_course = UserCourse(user_id=user_id, course_id=course_id)
+        # Resolve and add new relationships
+        for u_key in user_keys:
+            user = resolve_key(db, User, User.user_key, u_key)
+            user_course = UserCourse(user_id=user.id, course_id=db_course.id)
             db.add(user_course)
 
     db.commit()
     db.refresh(db_course)
 
-    # Get updated user IDs and counts
-    user_courses = db.query(UserCourse).filter(UserCourse.course_id == course_id).all()
+    # Get updated user keys and counts
+    user_courses = (
+        db.query(UserCourse).filter(UserCourse.course_id == db_course.id).all()
+    )
     user_ids = [uc.user_id for uc in user_courses if uc.user_id is not None]
     user_count = len(user_ids)
 
+    user_key_map = resolve_keys_batch(db, User, User.user_key, User.id, user_ids)
+    resolved_user_keys = [user_key_map[uid] for uid in user_ids if uid in user_key_map]
+
     lecture_count = (
         db.query(func.count(Lecture.id.distinct()))
-        .filter(Lecture.course_id == course_id)
+        .filter(Lecture.course_id == db_course.id)
         .scalar()
     )
 
     return CourseResponse(
-        id=db_course.id,
+        course_key=db_course.course_key,
         title=db_course.title,
         description=db_course.description,
         created_date=db_course.created_date,
@@ -168,17 +194,15 @@ def update_course(
         sort_no=db_course.sort_no,
         user_count=user_count,
         lecture_count=lecture_count,
-        user_ids=user_ids,
+        user_keys=resolved_user_keys,
     )
 
 
-@router.delete("/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{course_key}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_course(
-    course_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
+    course_key: str, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
 ):
-    db_course = db.query(Course).filter(Course.id == course_id).first()
-    if not db_course:
-        raise HTTPException(status_code=404, detail="Course not found")
+    db_course = resolve_key(db, Course, Course.course_key, course_key)
 
     db.delete(db_course)
     db.commit()

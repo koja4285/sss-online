@@ -45,7 +45,7 @@ const AdminUsers: React.FC = () => {
                 header: '氏名',
                 cell: ({ row }) => (
                     <button
-                        onClick={() => navigate({ to: '/admin/user/edit', search: { userId: row.original.id as unknown as string } })}
+                        onClick={() => navigate({ to: '/admin/user/edit', search: { userKey: row.original.userKey } })}
                         className="text-blue-600 hover:underline"
                     >
                         {row.original.realName}

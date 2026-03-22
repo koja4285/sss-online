@@ -23,7 +23,7 @@ interface MultipartProgress extends UploadProgress {
 
 export default function AdminLectureAdd() {
     const navigate = useNavigate()
-    const { courseId } = useSearch({ from: '/admin/lecture/add' })
+    const { courseKey } = useSearch({ from: '/admin/lecture/add' })
     const [loading, setLoading] = useState(false)
     const fileInputRef = useRef<HTMLInputElement>(null)
     const [multipartProgress, setMultipartProgress] = useState<MultipartProgress | null>(null)
@@ -85,13 +85,13 @@ export default function AdminLectureAdd() {
         setMultipartProgress(null)
 
         try {
-            // 仮のlecture_idを使用 (実際はレクチャー作成後に更新)
-            const tempLectureId = Date.now()
+            // 仮のlecture_keyを使用 (実際はレクチャー作成後に更新)
+            const tempLectureKey = crypto.randomUUID()
 
             const result = await uploadVideoMultipart(
                 file,
-                Number(courseId),
-                tempLectureId,
+                courseKey,
+                tempLectureKey,
                 (progress) => {
                     setMultipartProgress(progress)
                     setUploadState(prev => ({
@@ -195,13 +195,13 @@ export default function AdminLectureAdd() {
                 fileName: uploadState.displayFilename || uploadState.file.name,
                 url: uploadState.s3Key,
             }, {
-                params: { courseId }
+                params: { courseKey }
             })
 
             toast.success('講義を作成しました')
             navigate({
                 to: '/admin/lectures',
-                search: { courseId }
+                search: { courseKey }
             })
         } catch (error) {
             console.error('Failed to create lecture:', error)
@@ -346,7 +346,7 @@ export default function AdminLectureAdd() {
                                 type="button"
                                 onClick={() => navigate({
                                     to: '/admin/lectures',
-                                    search: { courseId }
+                                    search: { courseKey }
                                 })}
                                 disabled={uploadState.isUploading}
                                 className="px-4 py-2 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"

@@ -4,7 +4,7 @@ export enum Role {
 }
 
 export interface User {
-    id: number,
+    userKey: string,
     username: string,
     realName: string,
     school: string,

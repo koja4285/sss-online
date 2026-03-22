@@ -26,7 +26,7 @@ export default function AdminCourseAdd() {
         title: '',
         description: '',
         sortNo: 0,
-        userIds: []
+        userKeys: []
     })
     const [loading, setLoading] = useState(false)
     const [expandedGrades, setExpandedGrades] = useState<number[]>([])
@@ -69,29 +69,29 @@ export default function AdminCourseAdd() {
         }
     }
 
-    const handleUserSelection = (userId: number) => {
+    const handleUserSelection = (userKey: string) => {
         setCourseData(prev => {
-            const currentUserIds = prev.userIds || []
-            const newUserIds = currentUserIds.includes(userId)
-                ? currentUserIds.filter(id => id !== userId)
-                : [...currentUserIds, userId]
-            return { ...prev, userIds: newUserIds }
+            const currentUserKeys = prev.userKeys || []
+            const newUserKeys = currentUserKeys.includes(userKey)
+                ? currentUserKeys.filter(k => k !== userKey)
+                : [...currentUserKeys, userKey]
+            return { ...prev, userKeys: newUserKeys }
         })
     }
 
     const handleGradeSelection = (grade: number) => {
         const usersInGrade = usersByGrade[grade] || []
-        const userIdsInGrade = usersInGrade.map(u => u.id)
+        const userKeysInGrade = usersInGrade.map(u => u.userKey)
 
         setCourseData(prev => {
-            const currentUserIds = prev.userIds || []
-            const allSelected = userIdsInGrade.every(id => currentUserIds.includes(id))
+            const currentUserKeys = prev.userKeys || []
+            const allSelected = userKeysInGrade.every(k => currentUserKeys.includes(k))
 
-            const newUserIds = allSelected
-                ? currentUserIds.filter(id => !userIdsInGrade.includes(id))
-                : [...new Set([...currentUserIds, ...userIdsInGrade])]
+            const newUserKeys = allSelected
+                ? currentUserKeys.filter(k => !userKeysInGrade.includes(k))
+                : [...new Set([...currentUserKeys, ...userKeysInGrade])]
 
-            return { ...prev, userIds: newUserIds }
+            return { ...prev, userKeys: newUserKeys }
         })
     }
 
@@ -105,12 +105,12 @@ export default function AdminCourseAdd() {
 
     const isGradeSelected = (grade: number) => {
         const usersInGrade = usersByGrade[grade] || []
-        return usersInGrade.every(user => courseData.userIds?.includes(user.id))
+        return usersInGrade.every(user => courseData.userKeys?.includes(user.userKey))
     }
 
     const isGradePartiallySelected = (grade: number) => {
         const usersInGrade = usersByGrade[grade] || []
-        const selectedCount = usersInGrade.filter(user => courseData.userIds?.includes(user.id)).length
+        const selectedCount = usersInGrade.filter(user => courseData.userKeys?.includes(user.userKey)).length
         return selectedCount > 0 && selectedCount < usersInGrade.length
     }
 
@@ -208,11 +208,11 @@ export default function AdminCourseAdd() {
                                         {expandedGrades.includes(Number(grade)) && (
                                             <div className="ml-6 mt-2 grid grid-cols-2 md:grid-cols-3 gap-2">
                                                 {gradeUsers.map((user: User) => (
-                                                    <label key={user.id} className="flex items-center space-x-2">
+                                                    <label key={user.userKey} className="flex items-center space-x-2">
                                                         <input
                                                             type="checkbox"
-                                                            checked={courseData.userIds?.includes(user.id)}
-                                                            onChange={() => handleUserSelection(user.id)}
+                                                            checked={courseData.userKeys?.includes(user.userKey)}
+                                                            onChange={() => handleUserSelection(user.userKey)}
                                                             className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                                         />
                                                         <span className="text-sm">{user.realName} - {user.school}</span>

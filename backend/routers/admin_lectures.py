@@ -1,8 +1,10 @@
-from typing import List
+from typing import List, Optional
 
 from auth.auth import require_admin
+from crud.key_utils import resolve_key, resolve_keys_batch
 from db import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from models.course import Course
 from models.lecture import Lecture, LectureCreate, LectureResponse, LectureUpdate
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -13,31 +15,88 @@ router = APIRouter(
 )
 
 
+def _build_lecture_response(
+    db: Session,
+    lecture: Lecture,
+    course_key_map: dict[int, str] | None = None,
+    lecture_key_map: dict[int, str] | None = None,
+) -> LectureResponse:
+    """Build a LectureResponse from a Lecture model, resolving FK keys."""
+    # Resolve course key
+    if course_key_map and lecture.course_id in course_key_map:
+        course_key = course_key_map[lecture.course_id]
+    else:
+        course = db.query(Course).filter(Course.id == lecture.course_id).first()
+        course_key = course.course_key if course else ""
+
+    # Resolve parent lecture key
+    parent_lecture_key: Optional[str] = None
+    if lecture.parent_lecture_id is not None:
+        if lecture_key_map and lecture.parent_lecture_id in lecture_key_map:
+            parent_lecture_key = lecture_key_map[lecture.parent_lecture_id]
+        else:
+            parent = (
+                db.query(Lecture)
+                .filter(Lecture.id == lecture.parent_lecture_id)
+                .first()
+            )
+            parent_lecture_key = parent.lecture_key if parent else None
+
+    return LectureResponse(
+        lecture_key=lecture.lecture_key,
+        title=lecture.title,
+        kind=lecture.kind,
+        course_key=course_key,
+        parent_lecture_key=parent_lecture_key,
+        url=lecture.url,
+        file_name=lecture.file_name,
+        left=lecture.left,
+        right=lecture.right,
+        sort_no=lecture.sort_no,
+        created_date=lecture.created_date,
+        updated_date=lecture.updated_date,
+    )
+
+
 @router.get("", response_model=List[LectureResponse])
 def list_lectures(
-    course_id: int = Query(..., alias="courseId"),
+    course_key: str = Query(..., alias="courseKey"),
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
+    db_course = resolve_key(db, Course, Course.course_key, course_key)
     lectures = (
         db.query(Lecture)
-        .filter(Lecture.course_id == course_id)
+        .filter(Lecture.course_id == db_course.id)
         .order_by(Lecture.sort_no)
         .all()
     )
-    return lectures
+
+    # Batch resolve parent lecture keys
+    parent_ids = [
+        lecture.parent_lecture_id
+        for lecture in lectures
+        if lecture.parent_lecture_id is not None
+    ]
+    lecture_key_map = resolve_keys_batch(
+        db, Lecture, Lecture.lecture_key, Lecture.id, parent_ids
+    )
+    course_key_map = {db_course.id: db_course.course_key}
+
+    return [
+        _build_lecture_response(db, lecture, course_key_map, lecture_key_map)
+        for lecture in lectures
+    ]
 
 
-@router.get("/{lecture_id}", response_model=LectureResponse)
+@router.get("/{lecture_key}", response_model=LectureResponse)
 def get_lecture(
-    lecture_id: int,
+    lecture_key: str,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
-    if not lecture:
-        raise HTTPException(status_code=404, detail="Lecture not found")
-    return lecture
+    lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
+    return _build_lecture_response(db, lecture)
 
 
 @router.post("", response_model=LectureResponse, status_code=status.HTTP_201_CREATED)
@@ -46,52 +105,80 @@ def create_lecture(
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
+    # Resolve course key to internal ID
+    db_course = resolve_key(db, Course, Course.course_key, lecture.course_key)
+
+    # Resolve parent lecture key if provided
+    parent_id = None
+    if lecture.parent_lecture_key:
+        parent = resolve_key(
+            db, Lecture, Lecture.lecture_key, lecture.parent_lecture_key
+        )
+        parent_id = parent.id
+
     max_sort_no = (
         db.query(func.max(Lecture.sort_no))
-        .filter(Lecture.course_id == lecture.course_id)
+        .filter(Lecture.course_id == db_course.id)
         .scalar()
         or 0
     )
-    lecture_data = lecture.dict()
-    lecture_data["sort_no"] = max_sort_no + 1
+
     db_lecture = Lecture(
-        **lecture_data,
+        title=lecture.title,
+        course_id=db_course.id,
+        kind=lecture.kind,
+        url=lecture.url,
+        file_name=lecture.file_name,
+        sort_no=max_sort_no + 1,
+        parent_lecture_id=parent_id,
     )
     db.add(db_lecture)
     db.commit()
     db.refresh(db_lecture)
-    return db_lecture
+    return _build_lecture_response(db, db_lecture)
 
 
-@router.put("/{lecture_id}", response_model=LectureResponse)
+@router.put("/{lecture_key}", response_model=LectureResponse)
 def update_lecture(
-    lecture_id: int,
+    lecture_key: str,
     lecture_update: LectureUpdate,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    db_lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
-    if not db_lecture:
-        raise HTTPException(status_code=404, detail="Lecture not found")
+    db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
     update_data = lecture_update.dict(exclude_unset=True)
+
+    # Resolve course_key to internal course_id if provided
+    if "course_key" in update_data:
+        c_key = update_data.pop("course_key")
+        db_course = resolve_key(db, Course, Course.course_key, c_key)
+        update_data["course_id"] = db_course.id
+
+    # Resolve parent_lecture_key to internal parent_lecture_id if provided
+    if "parent_lecture_key" in update_data:
+        p_key = update_data.pop("parent_lecture_key")
+        if p_key is not None:
+            parent = resolve_key(db, Lecture, Lecture.lecture_key, p_key)
+            update_data["parent_lecture_id"] = parent.id
+        else:
+            update_data["parent_lecture_id"] = None
+
     for field, value in update_data.items():
         setattr(db_lecture, field, value)
 
     db.commit()
     db.refresh(db_lecture)
-    return db_lecture
+    return _build_lecture_response(db, db_lecture)
 
 
-@router.delete("/{lecture_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{lecture_key}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_lecture(
-    lecture_id: int,
+    lecture_key: str,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    db_lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
-    if not db_lecture:
-        raise HTTPException(status_code=404, detail="Lecture not found")
+    db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
     db.delete(db_lecture)
     db.commit()

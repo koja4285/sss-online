@@ -8,7 +8,7 @@ import VideoProcessingStatus from '../../../components/VideoProcessingStatus'
 import { Lecture, LectureKind } from '../../../types/lectures'
 
 export default function AdminLecturePreview() {
-    const { lectureId } = useSearch({ from: '/admin/lecture/preview' })
+    const { lectureKey } = useSearch({ from: '/admin/lecture/preview' })
     const navigate = useNavigate()
     const [lecture, setLecture] = useState<Lecture | null>(null)
     const [loading, setLoading] = useState(true)
@@ -18,7 +18,7 @@ export default function AdminLecturePreview() {
     useEffect(() => {
         const fetchLecture = async () => {
             try {
-                const response = await apiClient.get<Lecture>(`/admin/lectures/${lectureId}`)
+                const response = await apiClient.get<Lecture>(`/admin/lectures/${lectureKey}`)
                 setLecture(response.data)
             } catch (error) {
                 console.error('Failed to fetch lecture:', error)
@@ -30,14 +30,14 @@ export default function AdminLecturePreview() {
         }
 
         fetchLecture()
-    }, [lectureId])
+    }, [lectureKey])
 
     const handleStartProcessing = async () => {
         if (!lecture) return
 
         setStartingProcessing(true)
         try {
-            await startVideoProcessing(lecture.id)
+            await startVideoProcessing(lecture.lectureKey)
             toast.success('動画処理を開始しました')
         } catch (error: any) {
             console.error('Failed to start video processing:', error)
@@ -64,7 +64,7 @@ export default function AdminLecturePreview() {
                     <button
                         onClick={() => navigate({
                             to: '/admin/lectures',
-                            search: { courseId: lecture.courseId.toString() }
+                            search: { courseKey: lecture.courseKey }
                         })}
                         className="px-4 py-2 text-gray-700 border border-gray-300 rounded hover:bg-gray-50"
                     >
@@ -111,7 +111,7 @@ export default function AdminLecturePreview() {
                         </div>
 
                         <VideoProcessingStatus
-                            lectureId={lecture.id}
+                            lectureKey={lecture.lectureKey}
                             autoRefresh={true}
                             refreshInterval={5000}
                         />

@@ -15,7 +15,7 @@ const columns = [
                 className="flex items-center space-x-4">
                 <Link
                     to="/admin/lecture/preview"
-                    search={{ lectureId: info.row.original.id.toString() }}
+                    search={{ lectureKey: info.row.original.lectureKey }}
                     className="text-blue-600 hover:text-blue-800 hover:underline"
                 >
                     {info.getValue()}
@@ -46,7 +46,7 @@ const columns = [
 ]
 
 export default function AdminLectures() {
-    const { courseId } = useSearch({ from: '/admin/lectures' })
+    const { courseKey } = useSearch({ from: '/admin/lectures' })
     const navigate = useNavigate()
     const [lectures, setLectures] = useState<Lecture[]>([])
     const [course, setCourse] = useState<Course | null>(null)
@@ -57,9 +57,9 @@ export default function AdminLectures() {
         const fetchData = async () => {
             try {
                 const [courseResponse, lecturesResponse] = await Promise.all([
-                    apiClient.get<Course>(`/admin/courses/${courseId}`),
+                    apiClient.get<Course>(`/admin/courses/${courseKey}`),
                     apiClient.get<Lecture[]>(`/admin/lectures`, {
-                        params: { courseId }
+                        params: { courseKey }
                     })
                 ])
                 setCourse(courseResponse.data)
@@ -73,7 +73,7 @@ export default function AdminLectures() {
         }
 
         fetchData()
-    }, [courseId])
+    }, [courseKey])
 
     const table = useReactTable({
         data: lectures,
@@ -101,7 +101,7 @@ export default function AdminLectures() {
                     <button
                         onClick={() => navigate({
                             to: '/admin/course/edit',
-                            search: { courseId }
+                            search: { courseKey }
                         })}
                         className="px-4 py-2 text-gray-700 border border-gray-300 rounded hover:bg-gray-50"
                     >
@@ -110,7 +110,7 @@ export default function AdminLectures() {
                     <button
                         onClick={() => navigate({
                             to: '/admin/lecture/add',
-                            search: { courseId }
+                            search: { courseKey }
                         })}
                         className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded"
                     >

@@ -54,7 +54,7 @@ export const adminUserEditRoute = new Route({
     component: AdminUserEdit,
     beforeLoad: requireAuth,
     validateSearch: (search: Record<string, unknown>) => ({
-        userId: search.userId as string,
+        userKey: search.userKey as string,
     }),
 })
 
@@ -71,7 +71,7 @@ const adminCourseEditRoute = new Route({
     component: AdminCourseEdit,
     beforeLoad: requireAuth,
     validateSearch: (search: Record<string, unknown>) => ({
-        courseId: search.courseId as string,
+        courseKey: search.courseKey as string,
     }),
 })
 
@@ -81,7 +81,7 @@ const adminCourseLecturesRoute = new Route({
     component: AdminLectures,
     beforeLoad: requireAuth,
     validateSearch: (search: Record<string, unknown>) => ({
-        courseId: search.courseId as string,
+        courseKey: search.courseKey as string,
     }),
 })
 
@@ -91,7 +91,7 @@ const adminLectureAddRoute = new Route({
     component: AdminLectureAdd,
     beforeLoad: requireAuth,
     validateSearch: (search: Record<string, unknown>) => ({
-        courseId: search.courseId as string,
+        courseKey: search.courseKey as string,
     }),
 })
 
@@ -101,7 +101,7 @@ const adminLecturePreviewRoute = new Route({
     component: AdminLecturePreview,
     beforeLoad: requireAuth,
     validateSearch: (search: Record<string, unknown>) => ({
-        lectureId: search.lectureId as string,
+        lectureKey: search.lectureKey as string,
     }),
 })
 

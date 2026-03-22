@@ -17,16 +17,16 @@ import {
 } from '../types/videoProcessing';
 
 interface VideoProcessingStatusProps {
-    lectureId?: number;
-    processingId?: number;
+    lectureKey?: string;
+    videoProcessingKey?: string;
     autoRefresh?: boolean;
     refreshInterval?: number; // milliseconds
     onStatusChange?: (status: ProcessingStatus) => void;
 }
 
 export default function VideoProcessingStatus({
-    lectureId,
-    processingId,
+    lectureKey,
+    videoProcessingKey,
     autoRefresh = true,
     refreshInterval = 5000,
     onStatusChange,
@@ -41,10 +41,10 @@ export default function VideoProcessingStatus({
         try {
             let data: VideoProcessingDetail;
 
-            if (processingId) {
-                data = await getVideoProcessingStatus(processingId);
-            } else if (lectureId) {
-                data = await getLectureProcessingStatus(lectureId);
+            if (videoProcessingKey) {
+                data = await getVideoProcessingStatus(videoProcessingKey);
+            } else if (lectureKey) {
+                data = await getLectureProcessingStatus(lectureKey);
             } else {
                 return;
             }
@@ -72,11 +72,11 @@ export default function VideoProcessingStatus({
     };
 
     const handleRetry = async () => {
-        if (!processing?.id) return;
+        if (!processing?.videoProcessingKey) return;
 
         setRetrying(true);
         try {
-            await retryVideoProcessing(processing.id);
+            await retryVideoProcessing(processing.videoProcessingKey);
             toast.success('処理を再開しました');
             fetchStatus();
         } catch (error) {
@@ -103,7 +103,7 @@ export default function VideoProcessingStatus({
 
             return () => clearInterval(interval);
         }
-    }, [lectureId, processingId, autoRefresh, refreshInterval]);
+    }, [lectureKey, videoProcessingKey, autoRefresh, refreshInterval]);
 
     if (loading) {
         return (
@@ -175,15 +175,13 @@ export default function VideoProcessingStatus({
             )}
 
             {/* Output URLs (if completed) */}
-            {processing.status === 'completed' && processing.outputUrls && (
+            {processing.status === 'completed' && processing.hlsUrl && (
                 <div className="p-3 bg-green-50 border border-green-200 rounded-md space-y-2">
                     <p className="text-sm font-medium text-green-800">処理完了</p>
-                    {processing.outputUrls.hlsMasterUrl && (
-                        <div className="text-xs text-gray-600">
-                            <strong>HLS URL:</strong>{' '}
-                            <span className="break-all">{processing.outputUrls.hlsMasterUrl}</span>
-                        </div>
-                    )}
+                    <div className="text-xs text-gray-600">
+                        <strong>HLS URL:</strong>{' '}
+                        <span className="break-all">{processing.hlsUrl}</span>
+                    </div>
                     {processing.thumbnailUrl && (
                         <div className="text-xs text-gray-600">
                             <strong>サムネイル:</strong>{' '}

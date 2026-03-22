@@ -3,6 +3,7 @@ import os
 from typing import Any, Dict, List, Optional
 
 from auth.auth import require_admin
+from crud.key_utils import resolve_key
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -13,9 +14,13 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import JSONResponse
+from models.course import Course
+from models.lecture import Lecture
 from pydantic import BaseModel
 from services.s3_multipart_service import s3_multipart_service
 from services.s3_service import s3_service
+from sqlalchemy.orm import Session
+from db import get_db
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +32,8 @@ class MultipartUploadInitRequest(BaseModel):
     filename: str
     file_size: int
     content_type: str
-    course_id: int
-    lecture_id: int
+    course_key: str
+    lecture_key: str
 
 
 class MultipartUploadInitResponse(BaseModel):
@@ -49,7 +54,7 @@ class CompleteMultipartRequest(BaseModel):
     key: str
     upload_id: str
     parts: List[Dict[str, Any]]
-    lecture_id: Optional[int] = None  # 自動HLS変換用
+    lecture_key: Optional[str] = None  # 自動HLS変換用
 
 
 class AbortMultipartRequest(BaseModel):
@@ -89,12 +94,17 @@ async def upload_file(
 @router.post("/video")
 async def upload_video(
     file: UploadFile = File(...),
-    course_id: int = Form(...),
-    lecture_id: int = Form(...),
+    course_key: str = Form(...),
+    lecture_key: str = Form(...),
+    db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
 ):
     """Upload video file to AWS S3"""
     try:
+        # Resolve keys to internal IDs
+        db_course = resolve_key(db, Course, Course.course_key, course_key)
+        db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
+
         # Validate filename
         if not file.filename:
             raise HTTPException(status_code=400, detail="Filename is required")
@@ -114,8 +124,8 @@ async def upload_video(
         result = await s3_service.upload_video(
             file_content=file_content,
             original_filename=file.filename,
-            course_id=course_id,
-            lecture_id=lecture_id,
+            course_id=db_course.id,
+            lecture_id=db_lecture.id,
         )
 
         if not result["success"]:
@@ -194,14 +204,17 @@ async def delete_video(s3_key: str, current_user: dict = Depends(require_admin))
 
 @router.get("/videos")
 async def list_videos(
-    course_id: Optional[int] = None, current_user: dict = Depends(require_admin)
+    course_key: Optional[str] = None,
+    current_user: dict = Depends(require_admin),
+    db: Session = Depends(get_db),
 ):
     """List videos in S3 bucket with display names"""
     try:
         # List objects in the S3 bucket
         prefix = f"{s3_service.video_prefix}/"
-        if course_id:
-            prefix += f"course_{course_id}/"
+        if course_key:
+            db_course = resolve_key(db, Course, Course.course_key, course_key)
+            prefix += f"course_{db_course.id}/"
 
         response = s3_service.s3_client.list_objects_v2(
             Bucket=s3_service.bucket_name, Prefix=prefix
@@ -239,7 +252,9 @@ async def list_videos(
 
 @router.post("/multipart/init", response_model=MultipartUploadInitResponse)
 async def init_multipart_upload(
-    request: MultipartUploadInitRequest, current_user: dict = Depends(require_admin)
+    request: MultipartUploadInitRequest,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_admin),
 ):
     """
     マルチパートアップロードを開始し、アップロードIDとパーツ情報を返す
@@ -248,6 +263,10 @@ async def init_multipart_upload(
     ファイルサイズに基づいて最適なパーツサイズを自動計算。
     """
     try:
+        # Resolve keys to internal IDs
+        db_course = resolve_key(db, Course, Course.course_key, request.course_key)
+        db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, request.lecture_key)
+
         # ファイルサイズの上限チェック (10GB)
         MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024  # 10GB
         if request.file_size > MAX_FILE_SIZE:
@@ -270,7 +289,7 @@ async def init_multipart_upload(
 
         # S3キーの生成 (既存のロジックを再利用)
         key = s3_service.generate_unique_filename(
-            request.filename, request.course_id, request.lecture_id
+            request.filename, db_course.id, db_lecture.id
         )
 
         # マルチパートアップロードの開始
@@ -354,6 +373,7 @@ async def get_multipart_upload_urls(
 async def complete_multipart_upload(
     request: CompleteMultipartRequest,
     background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
 ):
     """
@@ -397,18 +417,19 @@ async def complete_multipart_upload(
             "message": "動画のアップロードが完了しました",
         }
 
-        # lecture_idが指定されている場合、HLS変換を自動開始
-        if request.lecture_id:
+        # lecture_keyが指定されている場合、HLS変換を自動開始
+        if request.lecture_key:
+            db_lecture = resolve_key(
+                db, Lecture, Lecture.lecture_key, request.lecture_key
+            )
             background_tasks.add_task(
                 _start_video_processing_after_upload,
-                lecture_id=request.lecture_id,
+                lecture_id=db_lecture.id,
                 s3_key=request.key,
             )
             response_data["message"] += "。HLS変換を開始しました"
             response_data["video_processing_started"] = True
-            logger.info(
-                f"Auto-starting video processing for lecture {request.lecture_id}"
-            )
+            logger.info(f"Auto-starting video processing for lecture {db_lecture.id}")
 
         return JSONResponse(content=response_data)
 

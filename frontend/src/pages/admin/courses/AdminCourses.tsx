@@ -12,7 +12,7 @@ const columns = [
         cell: info => (
             <Link
                 to="/admin/lectures"
-                search={{ courseId: info.row.original.id.toString() }}
+                search={{ courseKey: info.row.original.courseKey }}
                 className="text-blue-600 hover:text-blue-800 hover:underline"
             >
                 {info.getValue()}

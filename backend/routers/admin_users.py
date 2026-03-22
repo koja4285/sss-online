@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from auth.auth import get_current_user_from_token, require_admin
 from auth.hash import hash_password
 from config import settings
+from crud.key_utils import resolve_key
 from models.user import Role, UserCreate, UserUpdate, User, UserResponse
 from db import get_db
 from fastapi.security import OAuth2PasswordBearer
@@ -22,13 +23,11 @@ def get_all_users(token: str = Depends(oauth2_scheme), db: Session = Depends(get
     return users
 
 
-@router.get("/{user_id}", response_model=UserResponse, response_model_by_alias=True)
+@router.get("/{user_key}", response_model=UserResponse, response_model_by_alias=True)
 def read_user_by_id(
-    user_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
+    user_key: str, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
 ):
-    db_user = db.query(User).filter(User.id == user_id).first()
-    if not db_user:
-        raise HTTPException(status_code=404, detail="User not found")
+    db_user = resolve_key(db, User, User.user_key, user_key)
     return db_user
 
 
@@ -53,16 +52,14 @@ def create_user(
     return db_user
 
 
-@router.put("/{user_id}", response_model=UserResponse)
+@router.put("/{user_key}", response_model=UserResponse)
 def update_user(
-    user_id: int,
+    user_key: str,
     user_update: UserUpdate,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    db_user = db.query(User).filter(User.id == user_id).first()
-    if not db_user:
-        raise HTTPException(status_code=404, detail="User not found")
+    db_user = resolve_key(db, User, User.user_key, user_key)
 
     update_data = user_update.dict(exclude_unset=True)
 
@@ -77,13 +74,11 @@ def update_user(
     return db_user
 
 
-@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{user_key}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
-    user_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
+    user_key: str, db: Session = Depends(get_db), admin: dict = Depends(require_admin)
 ):
-    db_user = db.query(User).filter(User.id == user_id).first()
-    if not db_user:
-        raise HTTPException(status_code=404, detail="User not found")
+    db_user = resolve_key(db, User, User.user_key, user_key)
 
     db.delete(db_user)
     db.commit()

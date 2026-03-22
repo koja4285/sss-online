@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 from typing import Optional
 
@@ -16,6 +17,13 @@ class Lecture(Base):
 
     id: Mapped[int] = mapped_column(
         "LectureId", BigInteger, primary_key=True, autoincrement=True
+    )
+    lecture_key: Mapped[str] = mapped_column(
+        "LectureKey",
+        String(36),
+        unique=True,
+        nullable=False,
+        default=lambda: str(uuid.uuid4()),
     )
     title: Mapped[str] = mapped_column("Title", String(100), nullable=False, default="")
     kind: Mapped[Optional[int]] = mapped_column("Kind", Integer, nullable=True)
@@ -42,12 +50,12 @@ class Lecture(Base):
 
 class LectureBase(CamelModel):
     title: str
-    course_id: int
+    course_key: str
     kind: Optional[int] = None
     url: Optional[str] = None
     file_name: Optional[str] = None
     sort_no: int = 0
-    parent_lecture_id: Optional[int] = None
+    parent_lecture_key: Optional[str] = None
 
 
 class LectureCreate(LectureBase):
@@ -60,11 +68,11 @@ class LectureUpdate(LectureBase):
 
 
 class LectureResponse(CamelModel):
-    id: int
+    lecture_key: str
     title: str
     kind: Optional[int]
-    course_id: int
-    parent_lecture_id: Optional[int]
+    course_key: str
+    parent_lecture_key: Optional[str]
     url: Optional[str]
     file_name: Optional[str]
     left: Optional[int]

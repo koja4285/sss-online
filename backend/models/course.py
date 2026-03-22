@@ -1,23 +1,39 @@
+import uuid
+from datetime import datetime
+from typing import List, Optional
+
+from db import Base
 from fastapi_camelcase import CamelModel
 from pydantic import ConfigDict
-from sqlalchemy import Column, BigInteger, String, Text, DateTime, Integer
+from sqlalchemy import BigInteger, DateTime, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
-from db import Base
-from typing import Optional, List
-from datetime import datetime
 
 
 class Course(Base):
     __tablename__ = "Course"
 
-    id = Column("CourseId", BigInteger, primary_key=True, autoincrement=True)
-    title = Column("Title", String(100), nullable=False, default="")
-    description = Column("Description", Text, nullable=True)
-    created_date = Column(
+    id: Mapped[int] = mapped_column(
+        "CourseId", BigInteger, primary_key=True, autoincrement=True
+    )
+    course_key: Mapped[str] = mapped_column(
+        "CourseKey",
+        String(36),
+        unique=True,
+        nullable=False,
+        default=lambda: str(uuid.uuid4()),
+    )
+    title: Mapped[str] = mapped_column("Title", String(100), nullable=False, default="")
+    description: Mapped[Optional[str]] = mapped_column(
+        "Description", Text, nullable=True
+    )
+    created_date: Mapped[datetime] = mapped_column(
         "CreatedDate", DateTime(timezone=True), server_default=func.now()
     )
-    updated_date = Column("UpdatedDate", DateTime(timezone=True), nullable=True)
-    sort_no = Column("SortNo", Integer, nullable=False, default=0)
+    updated_date: Mapped[Optional[datetime]] = mapped_column(
+        "UpdatedDate", DateTime(timezone=True), nullable=True
+    )
+    sort_no: Mapped[int] = mapped_column("SortNo", Integer, nullable=False, default=0)
 
 
 class CourseBase(CamelModel):
@@ -27,17 +43,17 @@ class CourseBase(CamelModel):
 
 
 class CourseCreate(CourseBase):
-    user_ids: Optional[List[int]] = []
+    user_keys: Optional[List[str]] = []
 
 
 class CourseUpdate(CourseBase):
     title: Optional[str] = None
     sort_no: Optional[int] = None
-    user_ids: Optional[List[int]] = None
+    user_keys: Optional[List[str]] = None
 
 
 class CourseResponse(CamelModel):
-    id: int
+    course_key: str
     title: str
     description: Optional[str]
     created_date: datetime
@@ -45,6 +61,6 @@ class CourseResponse(CamelModel):
     sort_no: int
     user_count: Optional[int] = 0
     lecture_count: Optional[int] = 0
-    user_ids: Optional[List[int]] = []
+    user_keys: Optional[List[str]] = []
 
     model_config = ConfigDict(from_attributes=True)

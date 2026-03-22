@@ -1,5 +1,5 @@
 export interface Course {
-    id: number;
+    courseKey: string;
     title: string;
     description: string | null;
     createdDate: string;
@@ -7,19 +7,19 @@ export interface Course {
     sortNo: number;
     userCount: number;
     lectureCount: number;
-    userIds?: number[];
+    userKeys?: string[];
 }
 
 export interface CourseCreate {
     title: string;
     description?: string;
     sortNo?: number;
-    userIds?: number[];
+    userKeys?: string[];
 }
 
 export interface CourseUpdate {
     title?: string;
     description?: string;
     sortNo?: number;
-    userIds?: number[];
+    userKeys?: string[];
 }

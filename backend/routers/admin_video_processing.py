@@ -10,11 +10,13 @@ from typing import List, Optional
 from auth.auth import require_admin
 from config import settings
 from crud import video_processing_crud
+from crud.key_utils import resolve_key
 from db import get_db
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from models.lecture import Lecture
 from models.video_processing import (
     ProcessingStatus,
+    VideoProcessing,
     VideoProcessingCreate,
     VideoProcessingDetailResponse,
     VideoProcessingResponse,
@@ -31,13 +33,31 @@ router = APIRouter(
 )
 
 
+def _build_processing_response(
+    db: Session, processing: VideoProcessing
+) -> VideoProcessingResponse:
+    """Build a VideoProcessingResponse, resolving lecture_id → lecture_key."""
+    lecture = db.query(Lecture).filter(Lecture.id == processing.lecture_id).first()
+    return VideoProcessingResponse(
+        video_processing_key=processing.video_processing_key,
+        lecture_key=lecture.lecture_key if lecture else "",
+        status=processing.status,
+        job_id=processing.job_id,
+        output_urls=processing.output_urls,
+        thumbnail_url=processing.thumbnail_url,
+        error_message=processing.error_message,
+        created_date=processing.created_date,
+        updated_date=processing.updated_date,
+    )
+
+
 @router.post(
-    "/start/{lecture_id}",
+    "/start/{lecture_key}",
     response_model=VideoProcessingResponse,
     status_code=status.HTTP_201_CREATED,
 )
 def start_video_processing(
-    lecture_id: int,
+    lecture_key: str,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
@@ -46,10 +66,8 @@ def start_video_processing(
     Start video processing for a lecture.
     Creates a MediaConvert job to transcode video to HLS format with multiple qualities.
     """
-    # Check if lecture exists
-    lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
-    if not lecture:
-        raise HTTPException(status_code=404, detail="講義が見つかりません")
+    # Resolve lecture key to internal entity
+    lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
     # Check if lecture has a video file
     url_value = lecture.url
@@ -60,7 +78,7 @@ def start_video_processing(
 
     # Check if there's already a processing job
     existing_processing = video_processing_crud.get_video_processing_by_lecture(
-        db, lecture_id
+        db, lecture.id
     )
     if existing_processing and existing_processing.status in [
         ProcessingStatus.PENDING,
@@ -73,7 +91,7 @@ def start_video_processing(
 
     # Create video processing record
     processing_create = VideoProcessingCreate(
-        lecture_id=lecture_id, status=ProcessingStatus.PENDING
+        lecture_id=lecture.id, status=ProcessingStatus.PENDING
     )
     db_processing = video_processing_crud.create_video_processing(db, processing_create)
 
@@ -86,7 +104,7 @@ def start_video_processing(
         lecture.course_id,
     )
 
-    return db_processing
+    return _build_processing_response(db, db_processing)
 
 
 def _start_mediaconvert_job(
@@ -138,9 +156,9 @@ def _start_mediaconvert_job(
         db.close()
 
 
-@router.get("/{processing_id}", response_model=VideoProcessingDetailResponse)
+@router.get("/{video_processing_key}", response_model=VideoProcessingDetailResponse)
 def get_video_processing_status(
-    processing_id: int,
+    video_processing_key: str,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
@@ -148,9 +166,13 @@ def get_video_processing_status(
     Get detailed status of a video processing job.
     Queries MediaConvert for real-time status if job is in progress.
     """
-    processing = video_processing_crud.get_video_processing(db, processing_id)
-    if not processing:
-        raise HTTPException(status_code=404, detail="処理記録が見つかりません")
+    processing = resolve_key(
+        db, VideoProcessing, VideoProcessing.video_processing_key, video_processing_key
+    )
+
+    # Resolve lecture_id → lecture_key
+    lecture = db.query(Lecture).filter(Lecture.id == processing.lecture_id).first()
+    lecture_key_val = lecture.lecture_key if lecture else ""
 
     # Build response
     # Sanitize error message to avoid exposing internal details
@@ -166,8 +188,8 @@ def get_video_processing_status(
             sanitized_error = processing.error_message
 
     response_data = {
-        "id": processing.id,
-        "lecture_id": processing.lecture_id,
+        "video_processing_key": processing.video_processing_key,
+        "lecture_key": lecture_key_val,
         "status": processing.status,
         "job_id": processing.job_id,
         "hls_url": None,
@@ -218,7 +240,7 @@ def get_video_processing_status(
                 outputs = job_status.get("outputs", {})
                 video_processing_crud.update_video_processing_outputs(
                     db,
-                    processing_id,
+                    processing.id,
                     outputs,
                     outputs.get("thumbnail_url"),
                 )
@@ -244,7 +266,7 @@ def get_video_processing_status(
             elif job_status["status"] == "ERROR":
                 video_processing_crud.update_video_processing_status(
                     db,
-                    processing_id,
+                    processing.id,
                     ProcessingStatus.FAILED,
                     error_message=job_status.get("error_message"),
                 )
@@ -257,55 +279,56 @@ def get_video_processing_status(
     return response_data
 
 
-@router.get("/lecture/{lecture_id}", response_model=VideoProcessingDetailResponse)
+@router.get("/lecture/{lecture_key}", response_model=VideoProcessingDetailResponse)
 def get_lecture_processing_status(
-    lecture_id: int,
+    lecture_key: str,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
     """Get the most recent processing status for a lecture."""
-    processing = video_processing_crud.get_video_processing_by_lecture(db, lecture_id)
+    lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
+    processing = video_processing_crud.get_video_processing_by_lecture(db, lecture.id)
     if not processing:
         raise HTTPException(
             status_code=404, detail="この講義の処理記録が見つかりません"
         )
 
     # Reuse the get status logic
-    return get_video_processing_status(processing.id, db, admin)
+    return get_video_processing_status(processing.video_processing_key, db, admin)
 
 
 @router.get("", response_model=List[VideoProcessingResponse])
 def list_video_processing(
-    status: Optional[ProcessingStatus] = None,
+    filter_status: Optional[ProcessingStatus] = None,
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
     """List video processing jobs with optional status filter."""
-    if status:
+    if filter_status:
         processing_list = video_processing_crud.get_video_processing_by_status(
-            db, status, skip, limit
+            db, filter_status, skip, limit
         )
     else:
         processing_list = video_processing_crud.get_video_processing_list(
             db, skip, limit
         )
 
-    return processing_list
+    return [_build_processing_response(db, p) for p in processing_list]
 
 
-@router.post("/{processing_id}/retry", response_model=VideoProcessingResponse)
+@router.post("/{video_processing_key}/retry", response_model=VideoProcessingResponse)
 def retry_failed_processing(
-    processing_id: int,
+    video_processing_key: str,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
     """Retry a failed video processing job."""
-    processing = video_processing_crud.get_video_processing(db, processing_id)
-    if not processing:
-        raise HTTPException(status_code=404, detail="処理記録が見つかりません")
+    processing = resolve_key(
+        db, VideoProcessing, VideoProcessing.video_processing_key, video_processing_key
+    )
 
     if str(processing.status.value) != ProcessingStatus.FAILED.value:
         raise HTTPException(status_code=400, detail="失敗した処理のみリトライできます")
@@ -320,16 +343,16 @@ def retry_failed_processing(
 
     # Reset status to pending
     video_processing_crud.update_video_processing_status(
-        db, processing_id, ProcessingStatus.PENDING, error_message=None
+        db, processing.id, ProcessingStatus.PENDING, error_message=None
     )
 
     # Start job in background
     background_tasks.add_task(
-        _start_mediaconvert_job, processing_id, url_value, lecture.id, lecture.course_id
+        _start_mediaconvert_job, processing.id, url_value, lecture.id, lecture.course_id
     )
 
     db.refresh(processing)
-    return processing
+    return _build_processing_response(db, processing)
 
 
 @router.get("/stats/overview")
@@ -342,20 +365,20 @@ def get_processing_stats(
     return stats
 
 
-@router.delete("/{processing_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{video_processing_key}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_processing_record(
-    processing_id: int,
+    video_processing_key: str,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
     """Delete a video processing record."""
-    processing = video_processing_crud.get_video_processing(db, processing_id)
-    if not processing:
-        raise HTTPException(status_code=404, detail="処理記録が見つかりません")
+    processing = resolve_key(
+        db, VideoProcessing, VideoProcessing.video_processing_key, video_processing_key
+    )
 
     # Don't allow deletion of active jobs
     if processing.status in [ProcessingStatus.PENDING, ProcessingStatus.PROCESSING]:
         raise HTTPException(status_code=400, detail="処理中のジョブは削除できません")
 
-    video_processing_crud.delete_video_processing(db, processing_id)
+    video_processing_crud.delete_video_processing(db, processing.id)
     return None

@@ -13,26 +13,26 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 # GET - 自分自身のユーザー情報を取得
 @router.get("/me", response_model=UserResponse)
-def read_my_user(current_user: dict = Depends(get_current_user)):
+def read_my_user(current_user: User = Depends(get_current_user)):
     return current_user
 
 
 # PATCH /users/me - 自分の情報を更新
-@router.patch("/me")
+@router.patch("/me", response_model=UserResponse)
 def update_my_user(
     user_update: UserUpdate,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    db_user = db.query(User).filter(User.Id == current_user["id"]).first()
+    db_user = db.query(User).filter(User.id == current_user.id).first()
     if not db_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    update_data = user_update.dict(exclude_unset=True)
+    update_data = user_update.model_dump(exclude_unset=True)
 
     # パスワード更新時はハッシュ化する
-    if "Password" in update_data:
-        update_data["Password"] = hash_password(update_data["Password"])
+    if "password" in update_data:
+        update_data["password"] = hash_password(update_data["password"])
 
     for field, value in update_data.items():
         setattr(db_user, field, value)

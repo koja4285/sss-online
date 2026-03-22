@@ -17,10 +17,10 @@ const VIDEO_PROCESSING_API = '/admin/video-processing';
  * Start video processing for a lecture
  */
 export const startVideoProcessing = async (
-    lectureId: number
+    lectureKey: string
 ): Promise<VideoProcessing> => {
     const response = await apiClient.post<VideoProcessing>(
-        `${VIDEO_PROCESSING_API}/start/${lectureId}`
+        `${VIDEO_PROCESSING_API}/start/${lectureKey}`
     );
     return response.data;
 };
@@ -29,10 +29,10 @@ export const startVideoProcessing = async (
  * Get detailed status of a video processing job
  */
 export const getVideoProcessingStatus = async (
-    processingId: number
+    videoProcessingKey: string
 ): Promise<VideoProcessingDetail> => {
     const response = await apiClient.get<VideoProcessingDetail>(
-        `${VIDEO_PROCESSING_API}/${processingId}`
+        `${VIDEO_PROCESSING_API}/${videoProcessingKey}`
     );
     return response.data;
 };
@@ -41,10 +41,10 @@ export const getVideoProcessingStatus = async (
  * Get processing status for a specific lecture
  */
 export const getLectureProcessingStatus = async (
-    lectureId: number
+    lectureKey: string
 ): Promise<VideoProcessingDetail> => {
     const response = await apiClient.get<VideoProcessingDetail>(
-        `${VIDEO_PROCESSING_API}/lecture/${lectureId}`
+        `${VIDEO_PROCESSING_API}/lecture/${lectureKey}`
     );
     return response.data;
 };
@@ -59,7 +59,7 @@ export const listVideoProcessing = async (
 ): Promise<VideoProcessing[]> => {
     const params: Record<string, string | number> = { skip, limit };
     if (status) {
-        params.status = status;
+        params.filterStatus = status;
     }
 
     const response = await apiClient.get<VideoProcessing[]>(
@@ -73,10 +73,10 @@ export const listVideoProcessing = async (
  * Retry a failed video processing job
  */
 export const retryVideoProcessing = async (
-    processingId: number
+    videoProcessingKey: string
 ): Promise<VideoProcessing> => {
     const response = await apiClient.post<VideoProcessing>(
-        `${VIDEO_PROCESSING_API}/${processingId}/retry`
+        `${VIDEO_PROCESSING_API}/${videoProcessingKey}/retry`
     );
     return response.data;
 };
@@ -95,7 +95,7 @@ export const getProcessingStats = async (): Promise<ProcessingStats> => {
  * Delete a processing record
  */
 export const deleteProcessingRecord = async (
-    processingId: number
+    videoProcessingKey: string
 ): Promise<void> => {
-    await apiClient.delete(`${VIDEO_PROCESSING_API}/${processingId}`);
+    await apiClient.delete(`${VIDEO_PROCESSING_API}/${videoProcessingKey}`);
 };

@@ -21,13 +21,13 @@ const gradeLabels: { [key: number]: string } = {
 
 export default function AdminCourseEdit() {
     const navigate = useNavigate()
-    const { courseId } = useSearch({ from: '/admin/course/edit' })
+    const { courseKey } = useSearch({ from: '/admin/course/edit' })
     const [users, setUsers] = useState<User[]>([])
     const [courseData, setCourseData] = useState<CourseUpdate>({
         title: '',
         description: '',
         sortNo: 0,
-        userIds: []
+        userKeys: []
     })
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -47,7 +47,7 @@ export default function AdminCourseEdit() {
         const fetchData = async () => {
             try {
                 const [courseResponse, usersResponse] = await Promise.all([
-                    apiClient.get<Course>(`/admin/courses/${courseId}`),
+                    apiClient.get<Course>(`/admin/courses/${courseKey}`),
                     apiClient.get<User[]>('/admin/users')
                 ]);
 
@@ -55,7 +55,7 @@ export default function AdminCourseEdit() {
                     title: courseResponse.data.title,
                     description: courseResponse.data.description || '',
                     sortNo: courseResponse.data.sortNo,
-                    userIds: courseResponse.data.userIds || []
+                    userKeys: courseResponse.data.userKeys || []
                 });
                 setUsers(usersResponse.data);
                 setLoading(false);
@@ -66,16 +66,16 @@ export default function AdminCourseEdit() {
             }
         }
 
-        if (courseId) {
+        if (courseKey) {
             fetchData()
         }
-    }, [courseId])
+    }, [courseKey])
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault()
         setLoading(true)
         try {
-            await apiClient.put(`/admin/courses/${courseId}`, courseData)
+            await apiClient.put(`/admin/courses/${courseKey}`, courseData)
             toast.success('講座を更新しました')
             navigate({ to: '/admin/courses' })
         } catch (error) {
@@ -85,29 +85,29 @@ export default function AdminCourseEdit() {
         }
     }
 
-    const handleUserSelection = (userId: number) => {
+    const handleUserSelection = (userKey: string) => {
         setCourseData(prev => {
-            const currentUserIds = prev.userIds || []
-            const newUserIds = currentUserIds.includes(userId)
-                ? currentUserIds.filter(id => id !== userId)
-                : [...currentUserIds, userId]
-            return { ...prev, userIds: newUserIds }
+            const currentUserKeys = prev.userKeys || []
+            const newUserKeys = currentUserKeys.includes(userKey)
+                ? currentUserKeys.filter(k => k !== userKey)
+                : [...currentUserKeys, userKey]
+            return { ...prev, userKeys: newUserKeys }
         })
     }
 
     const handleGradeSelection = (grade: number) => {
         const usersInGrade = usersByGrade[grade] || []
-        const userIdsInGrade = usersInGrade.map(u => u.id)
+        const userKeysInGrade = usersInGrade.map(u => u.userKey)
 
         setCourseData(prev => {
-            const currentUserIds = prev.userIds || []
-            const allSelected = userIdsInGrade.every(id => currentUserIds.includes(id))
+            const currentUserKeys = prev.userKeys || []
+            const allSelected = userKeysInGrade.every(k => currentUserKeys.includes(k))
 
-            const newUserIds = allSelected
-                ? currentUserIds.filter(id => !userIdsInGrade.includes(id))
-                : [...new Set([...currentUserIds, ...userIdsInGrade])]
+            const newUserKeys = allSelected
+                ? currentUserKeys.filter(k => !userKeysInGrade.includes(k))
+                : [...new Set([...currentUserKeys, ...userKeysInGrade])]
 
-            return { ...prev, userIds: newUserIds }
+            return { ...prev, userKeys: newUserKeys }
         })
     }
 
@@ -121,12 +121,12 @@ export default function AdminCourseEdit() {
 
     const isGradeSelected = (grade: number) => {
         const usersInGrade = usersByGrade[grade] || []
-        return usersInGrade.every(user => courseData.userIds?.includes(user.id))
+        return usersInGrade.every(user => courseData.userKeys?.includes(user.userKey))
     }
 
     const isGradePartiallySelected = (grade: number) => {
         const usersInGrade = usersByGrade[grade] || []
-        const selectedCount = usersInGrade.filter(user => courseData.userIds?.includes(user.id)).length
+        const selectedCount = usersInGrade.filter(user => courseData.userKeys?.includes(user.userKey)).length
         return selectedCount > 0 && selectedCount < usersInGrade.length
     }
 
@@ -145,7 +145,7 @@ export default function AdminCourseEdit() {
                 <button
                     onClick={() => navigate({
                         to: '/admin/lectures',
-                        search: { courseId }
+                        search: { courseKey }
                     })}
                     className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded"
                 >
@@ -240,11 +240,11 @@ export default function AdminCourseEdit() {
                                         {expandedGrades.includes(Number(grade)) && (
                                             <div className="ml-6 mt-2 grid grid-cols-2 md:grid-cols-3 gap-2">
                                                 {gradeUsers.map((user: User) => (
-                                                    <label key={user.id} className="flex items-center space-x-2">
+                                                    <label key={user.userKey} className="flex items-center space-x-2">
                                                         <input
                                                             type="checkbox"
-                                                            checked={courseData.userIds?.includes(user.id)}
-                                                            onChange={() => handleUserSelection(user.id)}
+                                                            checked={courseData.userKeys?.includes(user.userKey)}
+                                                            onChange={() => handleUserSelection(user.userKey)}
                                                             className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                                         />
                                                         <span className="text-sm">{user.realName} - {user.school}</span>
