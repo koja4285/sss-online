@@ -29,12 +29,16 @@ TABLES = [
 def upgrade() -> None:
     """Add UUID Key columns to all entity tables."""
     for table, key_col, pk_col in TABLES:
-        # DEFAULT (UUID()) is an expression default (requires MySQL 8.0.13+).
+        # DEFAULT (UUID()) is unsafe in statement-based binary logging because
+        # UUID() is non-deterministic in DDL. Use empty default then UPDATE.
         op.execute(
             f"ALTER TABLE `{table}` "
-            f"ADD COLUMN `{key_col}` CHAR(36) NOT NULL DEFAULT (UUID()) "
+            f"ADD COLUMN `{key_col}` CHAR(36) NOT NULL DEFAULT '' "
             f"AFTER `{pk_col}`"
         )
+
+        # Backfill existing rows with unique UUIDs
+        op.execute(f"UPDATE `{table}` SET `{key_col}` = UUID()")
 
         # Create unique index
         op.execute(

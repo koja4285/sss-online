@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -146,27 +148,45 @@ def update_course(
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    db_course = resolve_key(db, Course, Course.course_key, course_key)
+    db_course = resolve_key(db, Course, Course.course_key, course_key, for_update=True)
 
-    update_data = course_update.dict(exclude_unset=True)
+    update_data = course_update.model_dump(exclude_unset=True)
     user_keys = update_data.pop("user_keys", None)
 
     # Update course fields
     for field, value in update_data.items():
-        setattr(db_course, field, value)
+        setattr(db_course, field, value)  # Dirty flag set in SQLAlchemy session.
 
     # Update user course relationships if user_keys is provided
     if user_keys is not None:
-        # Remove existing relationships
-        db.query(UserCourse).filter(UserCourse.course_id == db_course.id).delete()
-
-        # Resolve and add new relationships
+        # Resolve all new user keys to IDs first (raises 404/422 on invalid keys)
+        new_user_ids: set[int] = set()
         for u_key in user_keys:
             user = resolve_key(db, User, User.user_key, u_key)
-            user_course = UserCourse(user_id=user.id, course_id=db_course.id)
-            db.add(user_course)
+            new_user_ids.add(user.id)
 
-    db.commit()
+        # Get current enrolled user IDs
+        existing_user_ids: set[int] = {
+            uc.user_id
+            for uc in db.query(UserCourse)
+            .filter(UserCourse.course_id == db_course.id)
+            .all()
+            if uc.user_id is not None
+        }
+
+        # Remove only users no longer in the list
+        to_remove = existing_user_ids - new_user_ids
+        if to_remove:
+            db.query(UserCourse).filter(
+                UserCourse.course_id == db_course.id,
+                UserCourse.user_id.in_(to_remove),
+            ).delete(synchronize_session=False)
+
+        # Add only newly enrolled users
+        for user_id in new_user_ids - existing_user_ids:
+            db.add(UserCourse(user_id=user_id, course_id=db_course.id))
+
+    db.commit()  # UPDATE SQL issued
     db.refresh(db_course)
 
     # Get updated user keys and counts

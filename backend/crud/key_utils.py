@@ -24,13 +24,19 @@ def validate_key(key: str) -> uuid.UUID:
         raise HTTPException(status_code=422, detail="無効なキー形式です")
 
 
-def resolve_key(db: Session, model_class: Type[T], key_column, key: str) -> T:
+def resolve_key(
+    db: Session, model_class: Type[T], key_column, key: str, for_update: bool = False
+) -> T:
     """Validate UUID format and look up the entity by its key column.
 
     Returns the model instance or raises HTTPException 404.
+    Pass for_update=True to issue SELECT ... FOR UPDATE (pessimistic lock).
     """
     validate_key(key)
-    instance = db.query(model_class).filter(key_column == key).first()
+    query = db.query(model_class).filter(key_column == key)
+    if for_update:
+        query = query.with_for_update()
+    instance = query.first()
     if not instance:
         raise HTTPException(status_code=404, detail="リソースが見つかりません")
     return instance
