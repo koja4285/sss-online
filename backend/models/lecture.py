@@ -64,6 +64,7 @@ class LectureCreate(LectureBase):
 
 class LectureUpdate(LectureBase):
     title: Optional[str] = None
+    course_key: Optional[str] = None
     sort_no: Optional[int] = None
 
 

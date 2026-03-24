@@ -239,3 +239,16 @@ def seed_course_with_lectures(db_session: Session) -> Course:
         db_session.add(lec)
     db_session.flush()
     return course
+
+
+@pytest.fixture()
+def seed_lectures(
+    db_session: Session, seed_course_with_lectures: Course
+) -> List[Lecture]:
+    """Return the 2 lectures that belong to seed_course_with_lectures."""
+    return (
+        db_session.query(Lecture)
+        .filter(Lecture.course_id == seed_course_with_lectures.id)
+        .order_by(Lecture.sort_no)
+        .all()
+    )

@@ -1,4 +1,5 @@
 from typing import List, Optional
+import uuid
 
 from auth.auth import require_admin
 from crud.key_utils import resolve_key, resolve_keys_batch
@@ -110,7 +111,7 @@ def create_lecture(
 
     # Resolve parent lecture key if provided
     parent_id = None
-    if lecture.parent_lecture_key:
+    if lecture.parent_lecture_key and uuid.UUID(lecture.parent_lecture_key, version=4):
         parent = resolve_key(
             db, Lecture, Lecture.lecture_key, lecture.parent_lecture_key
         )
@@ -147,7 +148,7 @@ def update_lecture(
 ):
     db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
-    update_data = lecture_update.dict(exclude_unset=True)
+    update_data = lecture_update.model_dump(exclude_unset=True)
 
     # Resolve course_key to internal course_id if provided
     if "course_key" in update_data:
