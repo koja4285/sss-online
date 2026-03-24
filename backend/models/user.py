@@ -5,7 +5,7 @@ from typing import Optional
 
 from db import Base
 from fastapi_camelcase import CamelModel
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 from sqlalchemy import BigInteger, DateTime, SmallInteger, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
@@ -71,21 +71,22 @@ class UserResponse(CamelModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class UserCreate(BaseModel):
-    username: str
-    password: str
+class UserBase(CamelModel):
     real_name: str
-    role: Optional[int] = Role.student.value
     school: Optional[str] = ""
     grade: int
     email: Optional[str] = None
     birthday: Optional[str] = None
 
 
-class UserUpdate(BaseModel):
+class UserCreate(UserBase):
+    username: str
     password: Optional[str] = None
+    role: Optional[int] = Role.student.value
+
+
+class UserUpdate(UserBase):
     real_name: Optional[str] = None
     school: Optional[str] = None
     grade: Optional[int] = None
-    email: Optional[str] = None
-    birthday: Optional[str] = None
+    password: Optional[str] = None

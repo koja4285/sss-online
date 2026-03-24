@@ -1,24 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from auth.auth import get_current_user_from_token, require_admin
+from auth.auth import require_admin
 from auth.hash import hash_password
 from config import settings
 from crud.key_utils import resolve_key
-from models.user import Role, UserCreate, UserUpdate, User, UserResponse
+from models.user import UserCreate, UserUpdate, User, UserResponse
 from db import get_db
-from fastapi.security import OAuth2PasswordBearer
 
 router = APIRouter(prefix="/admin/users", tags=["Admin Users"])
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
 
 
 @router.get("", response_model=list[UserResponse], response_model_by_alias=True)
-def get_all_users(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    current_user = get_current_user_from_token(token, db)
-
-    if current_user.role != Role.admin.value:
-        raise HTTPException(status_code=403, detail="Admins only")
-
+def get_all_users(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     users = db.query(User).all()
     return users
 
@@ -39,7 +33,7 @@ def create_user(
 ):
     db_user = User(
         username=user.username,
-        password=hash_password(settings.default_password),
+        password=hash_password(user.password if user.password else settings.default_password),
         real_name=user.real_name,
         role=user.role,
         school=user.school,
@@ -47,7 +41,14 @@ def create_user(
         email=user.email,
     )
     db.add(db_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="ユーザー名は既に使用されています",
+        )
     db.refresh(db_user)
     return db_user
 
@@ -61,7 +62,7 @@ def update_user(
 ):
     db_user = resolve_key(db, User, User.user_key, user_key)
 
-    update_data = user_update.dict(exclude_unset=True)
+    update_data = user_update.model_dump(exclude_unset=True)
 
     if "password" in update_data:
         update_data["password"] = hash_password(update_data["password"])
