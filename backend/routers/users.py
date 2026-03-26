@@ -2,31 +2,30 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from db import get_db
 from models.user import User, UserResponse, UserUpdate
-from auth.auth import get_current_user, require_admin
+from auth.auth import get_current_user
 from auth.hash import hash_password
-
-from pydantic import BaseModel
-from typing import Optional
+from crud.key_utils import resolve_key
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
 # GET - 自分自身のユーザー情報を取得
 @router.get("/me", response_model=UserResponse)
-def read_my_user(current_user: User = Depends(get_current_user)):
-    return current_user
+def read_my_user(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return resolve_key(db, User, User.user_key, current_user.user_key)
 
 
-# PATCH /users/me - 自分の情報を更新
-@router.patch("/me", response_model=UserResponse)
+# PUT /users/me - 自分の情報を更新
+@router.put("/me", response_model=UserResponse)
 def update_my_user(
     user_update: UserUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    db_user = db.query(User).filter(User.id == current_user.id).first()
-    if not db_user:
-        raise HTTPException(status_code=404, detail="User not found")
+    db_user = resolve_key(db, User, User.user_key, current_user.user_key)
 
     update_data = user_update.model_dump(exclude_unset=True)
 

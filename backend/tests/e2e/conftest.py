@@ -9,6 +9,7 @@ after the test, so tests never see each other's data.
 import os
 from pathlib import Path
 from typing import Generator, List
+from unittest.mock import Mock
 
 import pytest
 from dotenv import dotenv_values
@@ -143,11 +144,10 @@ def test_client(db_session) -> Generator[TestClient, None, None]:
 # ---------------------------------------------------------------------------
 @pytest.fixture()
 def seed_admin_user(db_session: Session) -> User:
-    """Insert an admin user matching the mock auth identity (id=1)."""
+    """Insert an admin user matching the mock auth identity."""
     from models.user import User, Role
 
     user = User(
-        id=1,
         user_key=ADMIN_USER_KEY,
         username="admin",
         password="hashed_not_used",
@@ -253,3 +253,52 @@ def seed_lectures(
         .order_by(Lecture.sort_no)
         .all()
     )
+
+
+# ---------------------------------------------------------------------------
+# Student-user override — reusable for any student-facing endpoint tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def seed_student_user(db_session: Session) -> User:
+    """Insert a single student user with a known user_key for current-user override."""
+    from models.user import User, Role
+
+    user = User(
+        user_key=STUDENT_USER_KEYS[0],
+        username="student1",
+        password="hashed_not_used",
+        real_name="生徒1",
+        role=Role.student.value,
+        school="テスト校",
+        grade=1,
+        email="student1@example.com",
+    )
+    db_session.add(user)
+    db_session.flush()
+    return user
+
+
+@pytest.fixture()
+def as_student(seed_student_user: User) -> Generator[User, None, None]:
+    """Override get_current_user to act as the seeded student for this test."""
+    from auth.auth import get_current_user
+    from models.user import Role
+
+    original = app.dependency_overrides.get(get_current_user)
+
+    def mock_student_user():
+        mock = Mock(spec=User)
+        mock.user_key = seed_student_user.user_key
+        mock.email = seed_student_user.email
+        mock.role = Role.student.value
+        return mock
+
+    app.dependency_overrides[get_current_user] = mock_student_user
+    yield seed_student_user
+
+    if original:
+        app.dependency_overrides[get_current_user] = original
+    else:
+        app.dependency_overrides.pop(get_current_user, None)
