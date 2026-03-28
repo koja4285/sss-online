@@ -23,6 +23,8 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-jwt")
 os.environ.setdefault("ALGORITHM", "HS256")
 os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 os.environ.setdefault("DEFAULT_PASSWORD", "testpass")
+os.environ.setdefault("SUPPORTED_VIDEO_EXTENSIONS", "mp4")
+os.environ.setdefault("MAX_UPLOAD_FILE_SIZE_GB", "1")
 
 from auth.auth import get_current_user, oauth2_scheme
 from config import settings

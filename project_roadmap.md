@@ -244,6 +244,26 @@ S3 (動画ストレージ)
 
 ---
 
+### **LocalStack ローカル開発環境** 📌 *(学習予定)*
+
+**目的**: AWS S3・CloudFrontのローカルエミュレーション環境構築  
+**現状**: 現在はリアルAWS開発バケットで動作確認中（Option 2）  
+**将来**: LocalStackを導入してAWS費用ゼロ・オフライン対応のローカル開発環境を整える
+
+#### 実装予定内容:
+- [ ] LocalStack Dockerコンテナ設定 (`localhost:4566`)
+- [ ] `docker-compose.yml` にLocalStackサービス追加
+- [ ] `AWS_ENDPOINT_URL=http://localhost:4566` 環境変数でS3クライアントを切り替え
+- [ ] ローカル用 `.env.local` に `USE_LOCALSTACK=true` フラグ追加
+- [ ] presigned URLがlocalhostを指すよう設定（フロントから直接アクセス可能）
+- [ ] LocalStack用バケット自動作成スクリプト
+
+#### 参考:
+- [LocalStack公式](https://docs.localstack.cloud/)
+- [LocalStack S3ガイド](https://docs.localstack.cloud/user-guide/aws/s3/)
+
+---
+
 ### **Week 7: 最適化・監視・セキュリティ** 🔒
 
 **実装予定**: Week 5.5完了後  

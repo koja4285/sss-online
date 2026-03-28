@@ -4,3 +4,4 @@ from . import course
 from . import lecture
 from . import user_course
 from . import auth
+from . import upload

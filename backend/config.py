@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     s3_video_prefix: str = "videos"
     supported_video_extensions: str  # カンマ区切りで対応拡張子を指定
 
+    # Upload limits
+    max_upload_file_size_gb: int  # マルチパートアップロードの最大ファイルサイズ (GB)
+
     # Multipart upload limits
     multipart_min_part_size_mb: int  # S3の最小値は5MB (5未満は無効)
     multipart_max_parts: int  # S3の上限は10,000
