@@ -29,7 +29,7 @@ async def login(
         )
 
     access_token = create_access_token(
-        data={"sub": user.username, "role": user.role},
+        data={"sub": user.username, "role": user.role, "user_key": user.user_key},
         expires_delta=timedelta(minutes=30),
     )
 

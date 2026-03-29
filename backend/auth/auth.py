@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
 from config import settings
+from crud.key_utils import resolve_key
 from crud.user_crud import get_user_by_username
 from db import get_db
 from fastapi import Depends, HTTPException, status
@@ -45,20 +46,15 @@ def get_current_user_from_token(token: str, db: Session) -> User:
         payload = jwt.decode(
             token, settings.secret_key, algorithms=[settings.algorithm]
         )
-        username = payload.get("sub")
 
-        if username is None:
+        user_key: str | None = payload.get("user_key")
+        if user_key is None:
             raise credentials_exception
 
-        user = get_user_by_username(db, username)
-        if user is None:
-            raise credentials_exception
-
-        return user
-
+        return resolve_key(db, User, User.user_key, user_key)
     except ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token expired")
-    except JWTError:
+    except (JWTError, HTTPException):
         raise credentials_exception
 
 
