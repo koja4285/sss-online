@@ -119,11 +119,6 @@ def _start_mediaconvert_job(
         input_s3_uri = f"s3://{settings.aws_s3_bucket_name}/{video_url}"
         output_s3_path = f"s3://{settings.s3_output_bucket or settings.aws_s3_bucket_name}/{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}"
 
-        # Update status to processing
-        video_processing_crud.update_video_processing_status(
-            db, processing_id, ProcessingStatus.PROCESSING
-        )
-
         # Create MediaConvert job
         job_info = mediaconvert_service.create_hls_job(
             input_s3_uri=input_s3_uri,

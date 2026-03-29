@@ -56,6 +56,14 @@ SEED_LECTURE_KEYS = [
 ]
 NEW_USER_KEY = "00000000-0000-4000-a000-000000000020"
 
+# Video-processing deterministic keys
+SEED_LECTURE_WITH_VIDEO_KEY = "00000000-0000-4000-c000-000000000010"
+SEED_LECTURE_NO_VIDEO_KEY = "00000000-0000-4000-c000-000000000011"
+SEED_VP_COMPLETED_KEY = "00000000-0000-4000-d000-000000000001"
+SEED_VP_FAILED_KEY = "00000000-0000-4000-d000-000000000002"
+SEED_VP_PENDING_KEY = "00000000-0000-4000-d000-000000000003"
+SEED_VP_PROCESSING_KEY = "00000000-0000-4000-d000-000000000004"
+
 
 # ---------------------------------------------------------------------------
 # Session-scoped engine — tables created once, dropped at end
@@ -302,3 +310,106 @@ def as_student(seed_student_user: User) -> Generator[User, None, None]:
         app.dependency_overrides[get_current_user] = original
     else:
         app.dependency_overrides.pop(get_current_user, None)
+
+
+# ---------------------------------------------------------------------------
+# Video-processing seed fixtures
+# ---------------------------------------------------------------------------
+@pytest.fixture()
+def seed_lecture_with_video(db_session: Session, seed_course: Course) -> Lecture:
+    """Insert a lecture that has a video URL set."""
+    lec = Lecture(
+        lecture_key=SEED_LECTURE_WITH_VIDEO_KEY,
+        title="動画付き講義",
+        course_id=seed_course.id,
+        url="videos/course_1/lecture_10/test.mp4",
+        sort_no=10,
+    )
+    db_session.add(lec)
+    db_session.flush()
+    return lec
+
+
+@pytest.fixture()
+def seed_lecture_no_video(db_session: Session, seed_course: Course) -> Lecture:
+    """Insert a lecture with no video URL."""
+    lec = Lecture(
+        lecture_key=SEED_LECTURE_NO_VIDEO_KEY,
+        title="動画なし講義",
+        course_id=seed_course.id,
+        sort_no=11,
+    )
+    db_session.add(lec)
+    db_session.flush()
+    return lec
+
+
+@pytest.fixture()
+def seed_vp_completed(db_session: Session, seed_lecture_with_video: Lecture):
+    """Insert a COMPLETED VideoProcessing record."""
+    import json
+    from models.video_processing import VideoProcessing, ProcessingStatus
+
+    vp = VideoProcessing(
+        video_processing_key=SEED_VP_COMPLETED_KEY,
+        lecture_id=seed_lecture_with_video.id,
+        status=ProcessingStatus.COMPLETED,
+        job_id="JOB-DONE-001",
+        output_urls=json.dumps(
+            {
+                "hls_master_url": "s3://test-bucket/processed/course_1/lecture_10/master.m3u8",
+                "thumbnail_url": "s3://test-bucket/thumbnails/course_1/lecture_10/thumb.jpg",
+            }
+        ),
+        thumbnail_url="s3://test-bucket/thumbnails/course_1/lecture_10/thumb.jpg",
+    )
+    db_session.add(vp)
+    db_session.flush()
+    return vp
+
+
+@pytest.fixture()
+def seed_vp_failed(db_session: Session, seed_lecture_with_video: Lecture):
+    """Insert a FAILED VideoProcessing record."""
+    from models.video_processing import VideoProcessing, ProcessingStatus
+
+    vp = VideoProcessing(
+        video_processing_key=SEED_VP_FAILED_KEY,
+        lecture_id=seed_lecture_with_video.id,
+        status=ProcessingStatus.FAILED,
+        error_message="動画処理でエラーが発生しました",
+    )
+    db_session.add(vp)
+    db_session.flush()
+    return vp
+
+
+@pytest.fixture()
+def seed_vp_pending(db_session: Session, seed_lecture_with_video: Lecture):
+    """Insert a PENDING VideoProcessing record."""
+    from models.video_processing import VideoProcessing, ProcessingStatus
+
+    vp = VideoProcessing(
+        video_processing_key=SEED_VP_PENDING_KEY,
+        lecture_id=seed_lecture_with_video.id,
+        status=ProcessingStatus.PENDING,
+    )
+    db_session.add(vp)
+    db_session.flush()
+    return vp
+
+
+@pytest.fixture()
+def seed_vp_active(db_session: Session, seed_lecture_with_video: Lecture):
+    """Insert a PROCESSING VideoProcessing record with a job_id."""
+    from models.video_processing import VideoProcessing, ProcessingStatus
+
+    vp = VideoProcessing(
+        video_processing_key=SEED_VP_PROCESSING_KEY,
+        lecture_id=seed_lecture_with_video.id,
+        status=ProcessingStatus.PROCESSING,
+        job_id="JOB-ACTIVE-001",
+    )
+    db_session.add(vp)
+    db_session.flush()
+    return vp
