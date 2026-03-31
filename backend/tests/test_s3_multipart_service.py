@@ -29,8 +29,6 @@ class TestS3MultipartService:
                 mock_settings.aws_secret_access_key = "test-secret"
                 mock_settings.aws_region = "us-east-1"
                 mock_settings.aws_s3_bucket_name = "test-bucket"
-                mock_settings.multipart_min_part_size_mb = 5
-                mock_settings.multipart_max_parts = 1000
 
                 service = S3MultipartService()
                 service.s3_client = mock_s3_client

@@ -25,9 +25,10 @@ os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 os.environ.setdefault("DEFAULT_PASSWORD", "testpass")
 os.environ.setdefault("SUPPORTED_VIDEO_EXTENSIONS", "mp4")
 os.environ.setdefault("MAX_UPLOAD_FILE_SIZE_GB", "1")
+os.environ.setdefault("MULTIPART_MIN_PART_SIZE_MB", "5")
+os.environ.setdefault("MULTIPART_MAX_PARTS", "1000")
 
 from auth.auth import get_current_user, oauth2_scheme
-from config import settings
 from main import app
 from models.user import Role, User
 
