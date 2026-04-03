@@ -20,8 +20,16 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: fastapi-backend
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 512M
+        reservations:
+          cpus: '1.0'
+          memory: 256M
     env_file:
-      - ./backend/.env
+      - .env
     environment:
       # Docker内ではmysqlサービス名でDB接続
       - DB_HOST=mysql
@@ -31,8 +39,6 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
-    volumes:
-      - ./backend/uploads:/app/uploads
 
 volumes:
   mysql_data:
