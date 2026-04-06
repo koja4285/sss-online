@@ -1,3 +1,5 @@
+import { Role } from "./user";
+
 // ログイン関連
 export interface LoginRequest {
     username: string;
@@ -10,7 +12,7 @@ export interface LoginResponse {
 
 export interface DecodedToken {
     sub: string;
-    role: string;
+    role: Role;
     exp: number;
 }
 

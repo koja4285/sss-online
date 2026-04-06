@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { login } from "../api/auth";
 import { DecodedToken, LoginRequest } from "../types/api";
+import { Role } from "../types/user";
 import { useNavigate } from "@tanstack/react-router";
 import { jwtDecode } from "jwt-decode";
 
@@ -18,10 +19,10 @@ export default function Login() {
 
             const decoded: DecodedToken = jwtDecode(data.accessToken);
 
-            if (decoded.role === "admin") {
-                navigate("/admin");
+            if (decoded.role === Role.admin) {
+                navigate({ to: "/admin/dashboard" });
             } else {
-                navigate("/student");
+                navigate({ to: "/student/dashboard" });
             }
             setErrorMsg(""); // 成功時にエラークリア
         } catch (err) {

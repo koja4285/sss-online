@@ -10,6 +10,25 @@ export interface User {
     school: string,
     grade: number,
     role: Role,
-    email: string,
-    birthday: Date
+    email: string | null,
+    createdDate: string,
+    lastLoginDate: string | null,
+}
+
+export interface UserCreate {
+    username: string,
+    password?: string,
+    realName: string,
+    school?: string,
+    grade: number,
+    email?: string,
+    role?: number,
+}
+
+export interface UserUpdate {
+    realName?: string,
+    school?: string,
+    grade?: number,
+    email?: string,
+    password?: string,
 }
