@@ -3,7 +3,7 @@ services:
     image: mysql:8.0
     container_name: local-mysql
     env_file:
-      - .env
+      - .env.db
     ports:
       - "3306:3306"
     volumes:
@@ -17,16 +17,15 @@ services:
 
   backend:
     build:
-      context: ./backend
       dockerfile: Dockerfile
     container_name: fastapi-backend
     deploy:
       resources:
         limits:
-          cpus: '2.0'
+          cpus: '1.0'
           memory: 512M
         reservations:
-          cpus: '1.0'
+          cpus: '0.5'
           memory: 256M
     env_file:
       - .env

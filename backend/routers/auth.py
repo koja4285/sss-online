@@ -33,12 +33,4 @@ async def login(
         expires_delta=timedelta(minutes=30),
     )
 
-    # Content-Typeに基づいてレスポンス形式を変更
-    content_type = request.headers.get("content-type", "")
-
-    if "application/json" in content_type:
-        # フロントエンド用 (camelCase)
-        return {"accessToken": access_token, "tokenType": "bearer"}
-    else:
-        # Swagger UI用 (snake_case)
-        return {"access_token": access_token, "token_type": "bearer"}
+    return {"accessToken": access_token, "tokenType": "bearer"}
