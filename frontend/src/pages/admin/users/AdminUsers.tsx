@@ -1,8 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient } from '../../api/apiClient'
-import { User } from '../../types/user'
+import { apiClient } from '../../../api/apiClient'
+import { User } from '../../../types/user'
 
 const gradeLabels: Record<number, string> = {
     1: '中学1年',
@@ -385,8 +385,8 @@ export default function AdminUsers() {
                                                 key={btn}
                                                 onClick={() => setPage(btn as number)}
                                                 className={`w-8 h-8 rounded-lg font-bold text-xs transition-colors ${page === btn
-                                                        ? 'bg-primary text-white'
-                                                        : 'hover:bg-white text-on-surface'
+                                                    ? 'bg-primary text-white'
+                                                    : 'hover:bg-white text-on-surface'
                                                     }`}
                                             >
                                                 {(btn as number) + 1}

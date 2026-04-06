@@ -1,8 +1,8 @@
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
-import { apiClient } from "../../api/apiClient"
-import { Role, User, UserUpdate } from "../../types/user"
+import { apiClient } from "../../../api/apiClient"
+import { Role, User, UserUpdate } from "../../../types/user"
 
 const gradeOptions = [
     { value: 1, label: '中学1年生' },
@@ -268,8 +268,8 @@ export default function AdminUserEdit() {
                                 <div className="flex gap-4">
                                     <div className="flex-1">
                                         <div className={`flex items-center justify-between p-4 rounded-xl transition-all ${form.role === Role.student
-                                                ? 'bg-primary-fixed/30 border-2 border-primary'
-                                                : 'bg-surface-container-highest border-2 border-transparent'
+                                            ? 'bg-primary-fixed/30 border-2 border-primary'
+                                            : 'bg-surface-container-highest border-2 border-transparent'
                                             }`}>
                                             <div className="flex items-center gap-3">
                                                 <span className="material-symbols-outlined text-primary">person</span>
@@ -287,8 +287,8 @@ export default function AdminUserEdit() {
                                     </div>
                                     <div className="flex-1">
                                         <div className={`flex items-center justify-between p-4 rounded-xl transition-all ${form.role === Role.admin
-                                                ? 'bg-primary-fixed/30 border-2 border-primary'
-                                                : 'bg-surface-container-highest border-2 border-transparent'
+                                            ? 'bg-primary-fixed/30 border-2 border-primary'
+                                            : 'bg-surface-container-highest border-2 border-transparent'
                                             }`}>
                                             <div className="flex items-center gap-3 text-outline">
                                                 <span className="material-symbols-outlined">verified_user</span>
