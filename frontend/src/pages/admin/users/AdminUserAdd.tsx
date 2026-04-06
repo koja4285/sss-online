@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
 import { toast } from "react-toastify"
-import { apiClient } from "../../../api/apiClient"
+import { createUser } from "../../../api/adminUserApi"
 import { Role, UserCreate } from "../../../types/user"
 
 const gradeOptions = [
@@ -40,7 +40,7 @@ export default function AdminUserAdd() {
 
         setSaving(true)
         try {
-            await apiClient.post('/admin/users', form)
+            await createUser(form)
             toast.success('生徒を登録しました')
             navigate({ to: '/admin/users' })
         } catch (err: any) {

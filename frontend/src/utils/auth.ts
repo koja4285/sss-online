@@ -3,7 +3,19 @@ import { Role } from "../types/user";
 
 export function isAuthenticated(): boolean {
     const token = localStorage.getItem("accessToken")
-    return !!token
+    if (!token) return false
+
+    try {
+        const decoded = jwtDecode<{ exp: number }>(token)
+        if (decoded.exp * 1000 < Date.now()) {
+            localStorage.removeItem("accessToken")
+            return false
+        }
+        return true
+    } catch {
+        localStorage.removeItem("accessToken")
+        return false
+    }
 }
 
 export function getUserRole(): Role | null {
@@ -16,4 +28,9 @@ export function getUserRole(): Role | null {
     } catch {
         return null;
     }
+}
+
+export function logout(): void {
+    localStorage.removeItem("accessToken")
+    window.location.href = "/login"
 }

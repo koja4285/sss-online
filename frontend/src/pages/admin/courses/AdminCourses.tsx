@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { apiClient } from '../../../api/apiClient'
+import { fetchCourses as fetchCoursesApi } from '../../../api/adminCourseApi'
 import { Course } from '../../../types/courses'
 
 const cardGradients = [
@@ -20,8 +20,8 @@ export default function AdminCourses() {
     useEffect(() => {
         const fetchCourses = async () => {
             try {
-                const response = await apiClient.get<Course[]>('/admin/courses')
-                setCourses(response.data)
+                const data = await fetchCoursesApi()
+                setCourses(data)
             } catch (error) {
                 console.error('Failed to fetch courses:', error)
             } finally {

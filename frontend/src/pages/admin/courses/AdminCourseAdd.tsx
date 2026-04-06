@@ -1,7 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient } from '../../../api/apiClient'
+import { createCourse } from '../../../api/adminCourseApi'
+import { fetchUsers as fetchUsersApi } from '../../../api/adminUserApi'
 import { CourseCreate } from '../../../types/courses'
 import { User } from '../../../types/user'
 
@@ -44,8 +45,8 @@ export default function AdminCourseAdd() {
     useEffect(() => {
         const fetchUsers = async () => {
             try {
-                const response = await apiClient.get<User[]>('/admin/users')
-                setUsers(response.data)
+                const data = await fetchUsersApi()
+                setUsers(data)
             } catch (error) {
                 console.error('Failed to fetch users:', error)
                 toast.error('ユーザー一覧の取得に失敗しました')
@@ -61,7 +62,7 @@ export default function AdminCourseAdd() {
         }
         setSaving(true)
         try {
-            await apiClient.post('/admin/courses', courseData)
+            await createCourse(courseData)
             toast.success('コースを作成しました')
             navigate({ to: '/admin/courses' })
         } catch (error) {

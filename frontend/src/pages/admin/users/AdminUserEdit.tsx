@@ -1,7 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
-import { apiClient } from "../../../api/apiClient"
+import { fetchUser, updateUser, deleteUser } from "../../../api/adminUserApi"
 import { Role, User, UserUpdate } from "../../../types/user"
 
 const gradeOptions = [
@@ -31,10 +31,9 @@ export default function AdminUserEdit() {
 
     useEffect(() => {
         if (!userKey) return
-        const fetchUser = async () => {
+        const loadUser = async () => {
             try {
-                const response = await apiClient.get<User>(`/admin/users/${userKey}`)
-                const user = response.data
+                const user = await fetchUser(userKey)
                 setUserData(user)
                 setForm({
                     realName: user.realName,
@@ -51,7 +50,7 @@ export default function AdminUserEdit() {
                 setLoading(false)
             }
         }
-        fetchUser()
+        loadUser()
     }, [userKey])
 
     const handleSubmit = async () => {
@@ -71,7 +70,7 @@ export default function AdminUserEdit() {
             if (form.password && form.password.trim()) {
                 payload.password = form.password
             }
-            await apiClient.put(`/admin/users/${userKey}`, payload)
+            await updateUser(userKey, payload)
             toast.success('ユーザー情報を更新しました')
             navigate({ to: '/admin/users' })
         } catch {
@@ -84,7 +83,7 @@ export default function AdminUserEdit() {
     const handleDelete = async () => {
         if (!confirm('本当にこのユーザーを削除しますか？')) return
         try {
-            await apiClient.delete(`/admin/users/${userKey}`)
+            await deleteUser(userKey)
             toast.success('ユーザーを削除しました')
             navigate({ to: '/admin/users' })
         } catch {

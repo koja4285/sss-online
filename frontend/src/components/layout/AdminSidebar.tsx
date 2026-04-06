@@ -1,5 +1,6 @@
 import React from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
+import { logout } from "../../utils/auth";
 
 type SidebarItem = {
     label: string;
@@ -16,11 +17,9 @@ const navItems: SidebarItem[] = [
 
 const AdminSidebar: React.FC = () => {
     const location = useLocation();
-    const navigate = useNavigate();
 
     const handleLogout = () => {
-        localStorage.removeItem("accessToken");
-        navigate({ to: "/login" });
+        logout();
     };
 
     const isActive = (to: string) => {

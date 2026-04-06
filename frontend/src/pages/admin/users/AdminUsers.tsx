@@ -1,8 +1,8 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient } from '../../../api/apiClient'
-import { User } from '../../../types/user'
+import { fetchUsers as fetchUsersApi, deleteUser as deleteUserApi } from '../../../api/adminUserApi'
+import { Role, User } from '../../../types/user'
 
 const gradeLabels: Record<number, string> = {
     1: '中学1年',
@@ -50,8 +50,8 @@ export default function AdminUsers() {
     useEffect(() => {
         const fetchUsers = async () => {
             try {
-                const response = await apiClient.get<User[]>('/admin/users')
-                setUsers(response.data)
+                const data = await fetchUsersApi()
+                setUsers(data)
             } catch {
                 toast.error('ユーザーの取得に失敗しました')
             } finally {
@@ -115,7 +115,7 @@ export default function AdminUsers() {
     const handleDelete = async (userKey: string) => {
         if (!confirm('本当にこのユーザーを削除しますか？')) return
         try {
-            await apiClient.delete(`/admin/users/${userKey}`)
+            await deleteUserApi(userKey)
             setUsers(prev => prev.filter(u => u.userKey !== userKey))
             setSelectedKeys(prev => {
                 const next = new Set(prev)
@@ -132,7 +132,7 @@ export default function AdminUsers() {
         if (!confirm(`${selectedKeys.size}名のユーザーを削除しますか？`)) return
         try {
             await Promise.all(
-                Array.from(selectedKeys).map(key => apiClient.delete(`/admin/users/${key}`))
+                Array.from(selectedKeys).map(key => deleteUserApi(key))
             )
             setUsers(prev => prev.filter(u => !selectedKeys.has(u.userKey)))
             setSelectedKeys(new Set())
@@ -314,12 +314,19 @@ export default function AdminUsers() {
                                                             {getInitials(user.realName)}
                                                         </div>
                                                         <div>
-                                                            <button
-                                                                onClick={() => navigate({ to: '/admin/user/edit', search: { userKey: user.userKey } })}
-                                                                className="text-sm font-bold text-on-surface hover:text-primary transition-colors"
-                                                            >
-                                                                {user.realName}
-                                                            </button>
+                                                            <div className="flex items-center gap-2">
+                                                                <button
+                                                                    onClick={() => navigate({ to: '/admin/user/edit', search: { userKey: user.userKey } })}
+                                                                    className="text-sm font-bold text-on-surface hover:text-primary transition-colors"
+                                                                >
+                                                                    {user.realName}
+                                                                </button>
+                                                                {user.role === Role.admin && (
+                                                                    <span className="px-1.5 py-0.5 bg-primary/10 text-primary rounded text-[9px] font-bold uppercase tracking-wider">
+                                                                        管理者
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                             <p className="text-xs text-slate-400 font-label">{user.username}</p>
                                                         </div>
                                                     </div>

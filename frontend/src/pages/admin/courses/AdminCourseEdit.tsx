@@ -1,8 +1,10 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient } from '../../../api/apiClient'
-import { Course, CourseUpdate } from '../../../types/courses'
+import { fetchCourse, updateCourse } from '../../../api/adminCourseApi'
+import { deleteLecture as deleteLectureApi, fetchLectures } from '../../../api/adminLectureApi'
+import { fetchUsers } from '../../../api/adminUserApi'
+import { CourseUpdate } from '../../../types/courses'
 import { Lecture, LectureKind } from '../../../types/lectures'
 import { User } from '../../../types/user'
 
@@ -98,20 +100,20 @@ export default function AdminCourseEdit() {
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [courseResponse, usersResponse, lecturesResponse] = await Promise.all([
-                    apiClient.get<Course>(`/admin/courses/${courseKey}`),
-                    apiClient.get<User[]>('/admin/users'),
-                    apiClient.get<Lecture[]>('/admin/lectures', { params: { courseKey } }),
+                const [courseResult, usersResult, lecturesResult] = await Promise.all([
+                    fetchCourse(courseKey),
+                    fetchUsers(),
+                    fetchLectures(courseKey),
                 ]);
 
                 setCourseData({
-                    title: courseResponse.data.title,
-                    description: courseResponse.data.description || '',
-                    sortNo: courseResponse.data.sortNo,
-                    userKeys: courseResponse.data.userKeys || []
+                    title: courseResult.title,
+                    description: courseResult.description || '',
+                    sortNo: courseResult.sortNo,
+                    userKeys: courseResult.userKeys || []
                 });
-                setUsers(usersResponse.data);
-                setLectures(lecturesResponse.data);
+                setUsers(usersResult);
+                setLectures(lecturesResult);
                 setLoading(false);
             } catch (error) {
                 console.error('Failed to fetch data:', error)
@@ -128,7 +130,7 @@ export default function AdminCourseEdit() {
     const handleSubmit = async () => {
         setSaving(true)
         try {
-            await apiClient.put(`/admin/courses/${courseKey}`, courseData)
+            await updateCourse(courseKey, courseData)
             toast.success('コースを更新しました')
             navigate({ to: '/admin/courses' })
         } catch (error) {
@@ -186,7 +188,7 @@ export default function AdminCourseEdit() {
     const handleDeleteLecture = async (lectureKey: string) => {
         if (!confirm('この講義を削除しますか？')) return
         try {
-            await apiClient.delete(`/admin/lectures/${lectureKey}`)
+            await deleteLectureApi(lectureKey)
             setLectures(prev => prev.filter(l => l.lectureKey !== lectureKey))
             toast.success('講義を削除しました')
         } catch {

@@ -1,0 +1,27 @@
+import { User, UserCreate, UserUpdate } from '../types/user'
+import { apiClient } from './apiClient'
+import { endpoints } from './endpoints'
+
+export const fetchUsers = async (): Promise<User[]> => {
+    const response = await apiClient.get<User[]>(endpoints.adminUsers)
+    return response.data
+}
+
+export const fetchUser = async (userKey: string): Promise<User> => {
+    const response = await apiClient.get<User>(endpoints.adminUserDetail(userKey))
+    return response.data
+}
+
+export const createUser = async (data: UserCreate): Promise<User> => {
+    const response = await apiClient.post<User>(endpoints.adminUsers, data)
+    return response.data
+}
+
+export const updateUser = async (userKey: string, data: UserUpdate): Promise<User> => {
+    const response = await apiClient.put<User>(endpoints.adminUserDetail(userKey), data)
+    return response.data
+}
+
+export const deleteUser = async (userKey: string): Promise<void> => {
+    await apiClient.delete(endpoints.adminUserDetail(userKey))
+}
