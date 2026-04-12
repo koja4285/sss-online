@@ -35,29 +35,22 @@ class TestS3Service:
                 service.s3_client = mock_s3_client
                 return service
 
-    def test_generate_unique_filename(self, s3_service: S3Service):
-        """Test filename generation"""
+    def test_generate_s3_key(self, s3_service: S3Service):
+        """Test S3 key generation (deterministic, no UUID)"""
         # Test basic filename
-        filename = s3_service.generate_unique_filename("lecture_intro.mp4", 1, 1)
-        assert filename.startswith("videos/course_1/lecture_1/lecture_intro_")
-        assert filename.endswith(".mp4")
-        assert len(filename.split("_")[-1].split(".")[0]) == 6  # 6-char suffix
+        key = s3_service.generate_s3_key("lecture_intro.mp4", 1)
+        assert key == "videos/course_1/lecture_intro.mp4"
 
         # Test filename with spaces
-        filename = s3_service.generate_unique_filename(
-            "Introduction to Python.mp4", 2, 3
-        )
-        assert "Introduction_to_Python_" in filename
-        assert filename.startswith("videos/course_2/lecture_3/")
+        key = s3_service.generate_s3_key("Introduction to Python.mp4", 2)
+        assert key == "videos/course_2/Introduction_to_Python.mp4"
 
-    def test_generate_unique_filename_collision_prevention(self, s3_service: S3Service):
-        """Test that different calls generate different filenames"""
-        filename1 = s3_service.generate_unique_filename("test.mp4", 1, 1)
-        filename2 = s3_service.generate_unique_filename("test.mp4", 1, 1)
+    def test_generate_s3_key_deterministic(self, s3_service: S3Service):
+        """Test that same inputs always produce the same key"""
+        key1 = s3_service.generate_s3_key("test.mp4", 1)
+        key2 = s3_service.generate_s3_key("test.mp4", 1)
 
-        assert filename1 != filename2
-        assert "test_" in filename1
-        assert "test_" in filename2
+        assert key1 == key2
 
     @pytest.mark.asyncio
     async def test_upload_video_success(
@@ -66,12 +59,16 @@ class TestS3Service:
         """Test successful video upload"""
         # Mock successful S3 upload
         mock_s3_client.put_object.return_value = {}
+        # Mock head_object to raise 404 (file does not exist yet)
+        mock_s3_client.head_object.side_effect = ClientError(
+            error_response={"Error": {"Code": "404"}},
+            operation_name="HeadObject",
+        )
 
         result = await s3_service.upload_video(
             file_content=b"test content",
             original_filename="test.mp4",
             course_id=1,
-            lecture_id=1,
         )
 
         assert result["success"] is True
@@ -83,15 +80,37 @@ class TestS3Service:
         mock_s3_client.put_object.assert_called_once()
         call_args = mock_s3_client.put_object.call_args
         assert call_args[1]["Bucket"] == "test-bucket"
-        assert call_args[1]["Key"].startswith("videos/course_1/lecture_1/")
+        assert call_args[1]["Key"].startswith("videos/course_1/")
         assert call_args[1]["Body"] == b"test content"
+
+    @pytest.mark.asyncio
+    async def test_upload_video_already_exists(
+        self, s3_service: S3Service, mock_s3_client: Mock
+    ):
+        """Test upload returns already_exists when file is in S3"""
+        mock_s3_client.head_object.return_value = {}  # file exists
+
+        result = await s3_service.upload_video(
+            file_content=b"test content",
+            original_filename="test.mp4",
+            course_id=1,
+        )
+
+        assert result["success"] is True
+        assert result["already_exists"] is True
+        mock_s3_client.put_object.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_upload_video_s3_error(
         self, s3_service: S3Service, mock_s3_client: Mock
     ):
         """Test video upload with S3 error"""
-        # Mock S3 error
+        # Mock head_object to raise 404 (file does not exist)
+        mock_s3_client.head_object.side_effect = ClientError(
+            error_response={"Error": {"Code": "404"}},
+            operation_name="HeadObject",
+        )
+        # Mock S3 error on put
         mock_s3_client.put_object.side_effect = ClientError(
             error_response={"Error": {"Code": "NoSuchBucket"}},
             operation_name="PutObject",
@@ -101,7 +120,6 @@ class TestS3Service:
             file_content=b"test content",
             original_filename="test.mp4",
             course_id=1,
-            lecture_id=1,
         )
 
         assert result["success"] is False
@@ -192,20 +210,20 @@ class TestS3Service:
 
     def test_get_display_filename(self, s3_service: S3Service):
         """Test display filename extraction"""
-        # Test with unique suffix
-        s3_key = "videos/course_1/lecture_1/lecture_intro_a1b2c3.mp4"
+        # Test standard key
+        s3_key = "videos/course_1/lecture_intro.mp4"
         display_name = s3_service.get_display_filename(s3_key)
         assert display_name == "lecture_intro.mp4"
 
-        # Test without unique suffix
-        s3_key = "videos/course_1/lecture_1/lecture.mp4"
-        display_name = s3_service.get_display_filename(s3_key)
-        assert display_name == "lecture.mp4"
-
-        # Test with multiple underscores
-        s3_key = "videos/course_1/lecture_1/my_lecture_video_a1b2c3.mp4"
+        # Test with underscores in name
+        s3_key = "videos/course_1/my_lecture_video.mp4"
         display_name = s3_service.get_display_filename(s3_key)
         assert display_name == "my_lecture_video.mp4"
+
+        # Test simple name
+        s3_key = "videos/course_1/lecture.mp4"
+        display_name = s3_service.get_display_filename(s3_key)
+        assert display_name == "lecture.mp4"
 
     def test_s3_service_initialization_error(self):
         """Test S3Service initialization with credentials error"""
@@ -246,7 +264,6 @@ class TestS3Service:
             file_content=b"test content",
             original_filename="report.pdf",
             course_id=1,
-            lecture_id=1,
         )
 
         assert result["success"] is False

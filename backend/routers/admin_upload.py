@@ -55,7 +55,13 @@ async def upload_file(
 
     # 重複チェック
     if os.path.exists(filepath):
-        raise HTTPException(status_code=400, detail="File already exists")
+        return JSONResponse(
+            content={
+                "filename": filename,
+                "url": f"/uploads/{filename}",
+                "message": "Uploaded successfully",
+            }
+        )
 
     # 保存処理
     with open(filepath, "wb") as buffer:
@@ -75,15 +81,13 @@ async def upload_file(
 async def upload_video(
     file: UploadFile = File(...),
     course_key: str = Form(...),
-    lecture_key: str = Form(...),
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
 ):
     """Upload video file to AWS S3"""
     try:
-        # Resolve keys to internal IDs
+        # Resolve course key to internal ID
         db_course = resolve_key(db, Course, Course.course_key, course_key)
-        db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
         # Validate filename
         if not file.filename:
@@ -105,7 +109,6 @@ async def upload_video(
             file_content=file_content,
             original_filename=file.filename,
             course_id=db_course.id,
-            lecture_id=db_lecture.id,
         )
 
         if not result["success"]:
@@ -243,9 +246,8 @@ async def init_multipart_upload(
     ファイルサイズに基づいて最適なパーツサイズを自動計算。
     """
     try:
-        # Resolve keys to internal IDs
+        # Resolve course key to internal ID
         db_course = resolve_key(db, Course, Course.course_key, request.course_key)
-        db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, request.lecture_key)
 
         # ファイルサイズの上限チェック
         max_file_size = settings.max_upload_file_size_gb * 1024**3
@@ -274,10 +276,20 @@ async def init_multipart_upload(
         if not content_type:
             content_type = "application/octet-stream"
 
-        # S3キーの生成 (既存のロジックを再利用)
-        key = s3_service.generate_unique_filename(
-            request.filename, db_course.id, db_lecture.id
-        )
+        # S3キーの生成 (講義ID不要—コース単位で保存)
+        key = s3_service.generate_s3_key(request.filename, db_course.id)
+
+        # 重複チェック: 同名ファイルが存在する場合はアップロードをスキップ
+        if s3_service.check_video_exists(key):
+            logger.info(f"File already exists in S3: {key}")
+            return MultipartUploadInitResponse(
+                upload_id="",
+                s3_key=key,
+                part_size=0,
+                num_parts=0,
+                last_part_size=0,
+                already_exists=True,
+            )
 
         # マルチパートアップロードの開始
         upload_info = s3_multipart_service.create_multipart_upload(

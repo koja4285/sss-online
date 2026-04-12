@@ -1,5 +1,4 @@
 import logging
-import uuid
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -48,10 +47,7 @@ class S3Service:
             )
         return file_extension
 
-    def generate_unique_filename(
-        self, original_filename: str, course_id: int, lecture_id: int
-    ) -> str:
-        """Generate a unique filename for the video file using original name + collision prevention"""
+    def generate_s3_key(self, original_filename: str, course_id: int) -> str:
         file_extension = self.validate_file_extension(original_filename)
 
         # Extract filename without extension
@@ -66,26 +62,40 @@ class S3Service:
         ).rstrip()
         clean_name = clean_name.replace(" ", "_")
 
-        # Add a short unique suffix to prevent collisions
-        unique_suffix = str(uuid.uuid4())[:6]
+        return f"{self.video_prefix}/course_{course_id}/{clean_name}.{file_extension}"
 
-        # Final filename: original_name_unique_suffix.extension
-        final_filename = f"{clean_name}_{unique_suffix}.{file_extension}"
-
-        return f"{self.video_prefix}/course_{course_id}/lecture_{lecture_id}/{final_filename}"
+    def check_video_exists(self, s3_key: str) -> bool:
+        """S3上に同名ファイルが存在するか確認する（重複アップロード防止用）"""
+        try:
+            self.s3_client.head_object(Bucket=self.bucket_name, Key=s3_key)
+            return True
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "404":
+                return False
+            raise
 
     async def upload_video(
         self,
         file_content: bytes,
         original_filename: str,
         course_id: int,
-        lecture_id: int,
     ) -> Dict[str, Any]:
         """Upload video file to S3"""
         try:
-            s3_key = self.generate_unique_filename(
-                original_filename, course_id, lecture_id
-            )
+            s3_key = self.generate_s3_key(original_filename, course_id)
+
+            # 重複チェック
+            if self.check_video_exists(s3_key):
+                s3_url = f"https://{self.bucket_name}.s3.{settings.aws_region}.amazonaws.com/{s3_key}"
+                return {
+                    "success": True,
+                    "s3_key": s3_key,
+                    "s3_url": s3_url,
+                    "bucket_name": self.bucket_name,
+                    "file_size": len(file_content),
+                    "display_filename": self.get_display_filename(s3_key),
+                    "already_exists": True,
+                }
 
             # Upload file to S3
             self.s3_client.put_object(
@@ -96,7 +106,6 @@ class S3Service:
                 Metadata={
                     "original_filename": original_filename,
                     "course_id": str(course_id),
-                    "lecture_id": str(lecture_id),
                     "upload_date": datetime.now().isoformat(),
                 },
             )
@@ -164,21 +173,9 @@ class S3Service:
     def get_display_filename(self, s3_key: str) -> str:
         """Get a human-readable filename from S3 key for display purposes"""
         try:
-            # Extract just the filename from the S3 key
-            filename = s3_key.split("/")[-1]
-
-            # Remove the unique suffix to get the original name
-            if "_" in filename and "." in filename:
-                name_part, extension = filename.rsplit(".", 1)
-                parts = name_part.split("_")
-                # Remove the last part only if it's exactly 6 characters (our unique suffix)
-                if len(parts) > 1 and len(parts[-1]) == 6:
-                    original_name = "_".join(parts[:-1])
-                    return f"{original_name}.{extension}"
-
-            return filename
+            return s3_key.split("/")[-1]
         except Exception:
-            return s3_key.split("/")[-1]  # Fallback to full filename
+            return s3_key
 
 
 # Global instance

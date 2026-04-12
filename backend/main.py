@@ -11,6 +11,8 @@ from routers import (
     admin_video_processing,
     auth,
     health,
+    student_courses,
+    student_lectures,
     users,
     video_streaming,
 )
@@ -38,3 +40,5 @@ app.include_router(admin_courses.router)
 app.include_router(admin_lectures.router)
 app.include_router(admin_video_processing.router)
 app.include_router(video_streaming.router)
+app.include_router(student_lectures.router)
+app.include_router(student_courses.router)

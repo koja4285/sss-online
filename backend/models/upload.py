@@ -8,7 +8,6 @@ class MultipartUploadInitRequest(CamelModel):
     filename: str
     file_size: int
     course_key: str
-    lecture_key: str
 
 
 class MultipartUploadInitResponse(CamelModel):
@@ -17,6 +16,7 @@ class MultipartUploadInitResponse(CamelModel):
     part_size: int
     num_parts: int
     last_part_size: int
+    already_exists: bool = False
 
 
 class PartUrlRequest(CamelModel):

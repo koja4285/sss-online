@@ -8,5 +8,20 @@ export const endpoints = {
     adminLectureDetail: (key: string) => `/admin/lectures/${key}`,
     videos: "/videos",
     videoDetail: (key: string) => `/videos/${key}`,
+    adminUploadVideo: "/admin/upload/video",
+    adminUploadVideoUrl: (s3Key: string) => `/admin/upload/video/${s3Key}/url`,
+    adminUploadVideoDelete: (s3Key: string) => `/admin/upload/video/${s3Key}`,
+    adminUploadVideos: "/admin/upload/videos",
+    adminMultipartInit: "/admin/upload/multipart/init",
+    adminMultipartUrls: "/admin/upload/multipart/urls",
+    adminMultipartComplete: "/admin/upload/multipart/complete",
+    adminMultipartAbort: "/admin/upload/multipart/abort",
+    adminMultipartList: "/admin/upload/multipart/list",
+    // User endpoints
+    usersMe: "/users/me",
+    // Student endpoints
+    studentLectures: "/student/lectures",
+    studentLectureDetail: (key: string) => `/student/lectures/${key}`,
+    studentCourses: "/student/courses",
     // 他APIもここに追加
 };

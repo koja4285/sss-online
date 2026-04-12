@@ -36,6 +36,7 @@ from models.user import Role, User
 def mock_get_current_user_func():
     """Mock function for get_current_user"""
     mock_user = Mock(spec=User)
+    mock_user.id = 1
     mock_user.user_key = "00000000-0000-4000-a000-000000000001"
     mock_user.email = "admin@example.com"
     mock_user.role = Role.admin.value

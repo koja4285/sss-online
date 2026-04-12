@@ -298,6 +298,7 @@ def as_student(seed_student_user: User) -> Generator[User, None, None]:
 
     def mock_student_user():
         mock = Mock(spec=User)
+        mock.id = seed_student_user.id
         mock.user_key = seed_student_user.user_key
         mock.email = seed_student_user.email
         mock.role = Role.student.value

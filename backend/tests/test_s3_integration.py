@@ -59,7 +59,6 @@ class TestS3Integration:
             file_content=b"test video content",
             original_filename="lecture_intro.mp4",
             course_id=1,
-            lecture_id=1,
         )
 
         assert result["success"] is True
@@ -94,37 +93,32 @@ class TestS3Integration:
             s3_client.head_object(Bucket=bucket_name, Key=s3_key)
         assert exc_info.value.response["Error"]["Code"] == "404"
 
-    def test_filename_collision_prevention(self, s3_integration_setup):
-        """Test that multiple uploads with same name don't collide"""
+    def test_deterministic_key_generation(self, s3_integration_setup):
+        """Test that same inputs always produce the same S3 key"""
         service, s3_client, bucket_name = s3_integration_setup
 
-        # Generate multiple filenames with same original name
-        filename1 = service.generate_unique_filename("test.mp4", 1, 1)
-        filename2 = service.generate_unique_filename("test.mp4", 1, 1)
-        filename3 = service.generate_unique_filename("test.mp4", 1, 1)
+        # Generate keys with same original name and course
+        key1 = service.generate_s3_key("test.mp4", 1)
+        key2 = service.generate_s3_key("test.mp4", 1)
+        key3 = service.generate_s3_key("test.mp4", 1)
 
-        # All should be different
-        assert filename1 != filename2
-        assert filename2 != filename3
-        assert filename1 != filename3
+        # All should be identical (deterministic)
+        assert key1 == key2
+        assert key2 == key3
 
-        # All should have the same base name
-        assert "test_" in filename1
-        assert "test_" in filename2
-        assert "test_" in filename3
+        # Different course should produce different key
+        key_other = service.generate_s3_key("test.mp4", 2)
+        assert key1 != key_other
 
     def test_display_filename_extraction(self, s3_integration_setup):
         """Test display filename extraction from various S3 keys"""
         service, _, _ = s3_integration_setup
 
         test_cases = [
-            ("videos/course_1/lecture_1/lecture_intro_a1b2c3.mp4", "lecture_intro.mp4"),
-            (
-                "videos/course_2/lecture_3/advanced_topics_d4e5f6.mp4",
-                "advanced_topics.mp4",
-            ),
-            ("videos/course_1/lecture_1/simple_g7h8i9.mp4", "simple.mp4"),
-            ("videos/course_1/lecture_1/no_suffix_a1b2c3.mp4", "no_suffix.mp4"),
+            ("videos/course_1/lecture_intro.mp4", "lecture_intro.mp4"),
+            ("videos/course_2/advanced_topics.mp4", "advanced_topics.mp4"),
+            ("videos/course_1/simple.mp4", "simple.mp4"),
+            ("videos/course_1/my_lecture_video.mp4", "my_lecture_video.mp4"),
         ]
 
         for s3_key, expected_display in test_cases:
@@ -145,7 +139,6 @@ class TestS3Integration:
             file_content=large_content,
             original_filename="large_lecture.mp4",
             course_id=1,
-            lecture_id=1,
         )
 
         assert result["success"] is True

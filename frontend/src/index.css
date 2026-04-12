@@ -95,3 +95,12 @@
 .btn-gradient {
     background: linear-gradient(135deg, #00327d 0%, #0047ab 100%);
 }
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}

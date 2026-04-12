@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import StudentDashboard from './pages/student/StudentDashboard'
 import StudentCourse from './pages/student/StudentCourse'
+import StudentLecture from './pages/student/StudentLecture'
 import AdminUserAdd from './pages/admin/users/AdminUserAdd'
 import { requireAuth } from './utils/protectedRoute'
 import AdminUserEdit from './pages/admin/users/AdminUserEdit'
@@ -19,6 +20,7 @@ import AdminCourseAdd from './pages/admin/courses/AdminCourseAdd'
 import AdminCourseEdit from './pages/admin/courses/AdminCourseEdit'
 import AdminLectures from './pages/admin/lectures/AdminLectures'
 import AdminLectureAdd from './pages/admin/lectures/AdminLectureAdd'
+import AdminLectureEdit from './pages/admin/lectures/AdminLectureEdit'
 import AdminLecturePreview from './pages/admin/lectures/AdminLecturePreview'
 
 // Placeholder pages (Phase 2+)
@@ -118,6 +120,15 @@ const adminLectureAddRoute = new Route({
     }),
 })
 
+const adminLectureEditRoute = new Route({
+    getParentRoute: () => adminLayoutRoute,
+    path: '/lecture/edit',
+    component: AdminLectureEdit,
+    validateSearch: (search: Record<string, unknown>) => ({
+        lectureKey: search.lectureKey as string,
+    }),
+})
+
 const adminLecturePreviewRoute = new Route({
     getParentRoute: () => adminLayoutRoute,
     path: '/lecture/preview',
@@ -176,7 +187,7 @@ const studentCourseIndexRoute = new Route({
 const studentLectureViewRoute = new Route({
     getParentRoute: () => studentCourseLayoutRoute,
     path: '/$lectureKey',
-    component: StudentCourse,
+    component: StudentLecture,
 })
 
 // ─── Route Tree ───
@@ -192,6 +203,7 @@ const routeTree = rootRoute.addChildren([
         adminCourseEditRoute,
         adminCourseLecturesRoute,
         adminLectureAddRoute,
+        adminLectureEditRoute,
         adminLecturePreviewRoute,
         adminAnalyticsRoute,
     ]),

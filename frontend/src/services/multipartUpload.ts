@@ -5,10 +5,19 @@
  * ファイルを小さなパーツに分割し、並列アップロードを実現。
  */
 
-import { apiClient } from '../api/apiClient';
+import {
+    abortMultipartUpload,
+    completeMultipartUpload,
+    getMultipartUploadUrls,
+    initMultipartUpload,
+} from '../api/adminUploadApi'
+import {
+    CompleteMultipartResponse,
+    PresignedPartUrl,
+} from '../types/upload'
 
-// 並列アップロード数 (3-5が推奨)
-const CONCURRENT_UPLOADS = 3;
+// 並列アップロード数
+const CONCURRENT_UPLOADS = 4;
 
 // リトライ設定
 const MAX_RETRIES = 3;
@@ -26,12 +35,13 @@ export interface UploadProgress {
 
 export interface UploadResult {
     success: boolean;
-    key: string;
+    s3Key: string;
     location: string;
     etag: string;
     fileSize: number;
     displayFilename: string;
     message: string;
+    alreadyExists?: boolean;
 }
 
 interface PartInfo {
@@ -117,11 +127,10 @@ async function uploadPartWithRetry(
 export class MultipartUploader {
     private file: File;
     private courseKey: string;
-    private lectureKey: string;
     private onProgress?: (progress: UploadProgress) => void;
 
     private uploadId: string | null = null;
-    private key: string | null = null;
+    private s3Key: string | null = null;
     private parts: PartInfo[] = [];
     private startTime: number = 0;
     private uploadedBytes: number = 0;
@@ -130,12 +139,10 @@ export class MultipartUploader {
     constructor(
         file: File,
         courseKey: string,
-        lectureKey: string,
         onProgress?: (progress: UploadProgress) => void
     ) {
         this.file = file;
         this.courseKey = courseKey;
-        this.lectureKey = lectureKey;
         this.onProgress = onProgress;
     }
 
@@ -148,37 +155,46 @@ export class MultipartUploader {
 
         try {
             // Step 1: マルチパートアップロードを初期化
-            const initResponse = await apiClient.post('/admin/upload/multipart/init', {
+            const initData = await initMultipartUpload({
                 filename: this.file.name,
-                file_size: this.file.size,
-                content_type: this.file.type,
-                course_key: this.courseKey,
-                lecture_key: this.lectureKey,
+                fileSize: this.file.size,
+                courseKey: this.courseKey,
             });
 
-            this.uploadId = initResponse.data.uploadId;
-            this.key = initResponse.data.key;
-            const partSize = initResponse.data.partSize;
-            const numParts = initResponse.data.numParts;
-            const lastPartSize = initResponse.data.lastPartSize;
+            this.s3Key = initData.s3Key;
 
-            console.log(`Multipart upload initialized: ${numParts} parts, ${(partSize / 1024 / 1024).toFixed(2)}MB each`);
+            // 重複チェック: 同名ファイルが存在する場合はアップロードをスキップ
+            if (initData.alreadyExists) {
+                const displayFilename = initData.s3Key.split('/').pop() || this.file.name;
+                return {
+                    success: true,
+                    s3Key: initData.s3Key,
+                    location: '',
+                    etag: '',
+                    fileSize: this.file.size,
+                    displayFilename,
+                    message: '既存のファイルを使用します',
+                    alreadyExists: true,
+                };
+            }
+
+            this.uploadId = initData.uploadId;
+
+            console.log(`Multipart upload initialized: ${initData.numParts} parts, ${(initData.partSize / 1024 / 1024).toFixed(2)}MB each`);
 
             // Step 2: 署名付きURLを取得
-            const urlResponse = await apiClient.post('/admin/upload/multipart/urls', {
-                key: this.key,
-                upload_id: this.uploadId,
-                num_parts: numParts,
+            const urlData = await getMultipartUploadUrls({
+                s3Key: this.s3Key,
+                uploadId: this.uploadId,
+                numParts: initData.numParts,
             });
 
-            const urls = urlResponse.data.urls;
-
             // Step 3: ファイルを分割
-            const chunks = splitFileIntoChunks(this.file, partSize, lastPartSize);
+            const chunks = splitFileIntoChunks(this.file, initData.partSize, initData.lastPartSize);
 
             // パーツ情報を準備
-            this.parts = urls.map((urlInfo: any, index: number) => ({
-                partNumber: urlInfo.part_number,
+            this.parts = urlData.urls.map((urlInfo: PresignedPartUrl, index: number) => ({
+                partNumber: urlInfo.partNumber,
                 url: urlInfo.url,
                 chunk: chunks[index],
                 uploaded: false,
@@ -195,32 +211,32 @@ export class MultipartUploader {
             }
 
             // Step 5: アップロード完了
-            const completeResponse = await apiClient.post('/admin/upload/multipart/complete', {
-                key: this.key,
-                upload_id: this.uploadId,
+            const completeData: CompleteMultipartResponse = await completeMultipartUpload({
+                s3Key: this.s3Key,
+                uploadId: this.uploadId,
                 parts: this.parts.map(p => ({
                     PartNumber: p.partNumber,
-                    ETag: p.etag,
+                    ETag: p.etag!,
                 })),
             });
 
             console.log('Multipart upload completed successfully');
 
             return {
-                success: true,
-                key: completeResponse.data.key,
-                location: completeResponse.data.location,
-                etag: completeResponse.data.etag,
-                fileSize: completeResponse.data.file_size,
-                displayFilename: completeResponse.data.display_filename,
-                message: completeResponse.data.message,
+                success: completeData.success,
+                s3Key: completeData.s3Key,
+                location: completeData.location,
+                etag: completeData.etag,
+                fileSize: completeData.fileSize,
+                displayFilename: completeData.displayFilename,
+                message: completeData.message,
             };
 
         } catch (error) {
             console.error('Multipart upload failed:', error);
 
             // エラー時は自動的に中断
-            if (this.uploadId && this.key && !this.aborted) {
+            if (this.uploadId && this.s3Key && !this.aborted) {
                 await this.abortUpload();
             }
 
@@ -229,39 +245,37 @@ export class MultipartUploader {
     }
 
     /**
-     * パーツを並列アップロード
+     * パーツを並列アップロード (ワーカープール方式)
+     * 常にCONCURRENT_UPLOADS数のアップロードを維持し、完了したワーカーは即座に次のパーツを取得
      */
     private async uploadPartsInParallel(): Promise<void> {
-        const totalParts = this.parts.length;
+        const pendingParts = [...this.parts];
+        const errors: Error[] = [];
 
-        for (let i = 0; i < totalParts; i += CONCURRENT_UPLOADS) {
-            // 中断チェック
-            if (this.aborted) {
-                break;
+        const worker = async () => {
+            while (pendingParts.length > 0) {
+                if (this.aborted) return;
+
+                const part = pendingParts.shift()!;
+                try {
+                    const etag = await uploadPartWithRetry(part.url, part.chunk, part.partNumber);
+                    part.etag = etag;
+                    part.uploaded = true;
+
+                    this.uploadedBytes += part.chunk.size;
+                    this.updateProgress();
+                } catch (error) {
+                    console.error(`Failed to upload part ${part.partNumber}:`, error);
+                    errors.push(error instanceof Error ? error : new Error(String(error)));
+                    return;
+                }
             }
+        };
 
-            const batch = this.parts.slice(i, i + CONCURRENT_UPLOADS);
+        await Promise.all(Array.from({ length: CONCURRENT_UPLOADS }, () => worker()));
 
-            // バッチ内のパーツを並列アップロード
-            await Promise.all(
-                batch.map(async (part) => {
-                    if (this.aborted) return;
-
-                    try {
-                        const etag = await uploadPartWithRetry(part.url, part.chunk, part.partNumber);
-                        part.etag = etag;
-                        part.uploaded = true;
-
-                        // 進捗更新
-                        this.uploadedBytes += part.chunk.size;
-                        this.updateProgress();
-
-                    } catch (error) {
-                        console.error(`Failed to upload part ${part.partNumber}:`, error);
-                        throw error;
-                    }
-                })
-            );
+        if (errors.length > 0) {
+            throw errors[0];
         }
     }
 
@@ -308,12 +322,12 @@ export class MultipartUploader {
      * サーバーにアップロードの中断を通知
      */
     private async abortUpload(): Promise<void> {
-        if (!this.uploadId || !this.key) return;
+        if (!this.uploadId || !this.s3Key) return;
 
         try {
-            await apiClient.post('/admin/upload/multipart/abort', {
-                key: this.key,
-                upload_id: this.uploadId,
+            await abortMultipartUpload({
+                s3Key: this.s3Key,
+                uploadId: this.uploadId,
             });
             console.log('Multipart upload aborted');
         } catch (error) {
@@ -328,9 +342,8 @@ export class MultipartUploader {
 export async function uploadVideoMultipart(
     file: File,
     courseKey: string,
-    lectureKey: string,
     onProgress?: (progress: UploadProgress) => void
 ): Promise<UploadResult> {
-    const uploader = new MultipartUploader(file, courseKey, lectureKey, onProgress);
+    const uploader = new MultipartUploader(file, courseKey, onProgress);
     return await uploader.upload();
 }

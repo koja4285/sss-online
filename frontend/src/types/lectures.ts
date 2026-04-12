@@ -21,6 +21,7 @@ export interface Lecture {
 
 export interface LectureCreate {
     title: string;
+    courseKey: string;
     kind?: LectureKind;
     url?: string;
     fileName?: string;

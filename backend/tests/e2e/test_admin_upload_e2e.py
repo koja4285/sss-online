@@ -42,9 +42,8 @@ def mock_s3():
         m.generate_presigned_url.return_value = "https://presigned-url.example.com"
         m.delete_video.return_value = True
         m.get_display_filename.return_value = "test_video.mp4"
-        m.generate_unique_filename.return_value = (
-            "videos/course_1/lecture_1/test_abc123.mp4"
-        )
+        m.generate_s3_key.return_value = "videos/course_1/test.mp4"
+        m.check_video_exists.return_value = False
         m.get_video_metadata.return_value = {
             "content_length": 1024,
             "content_type": "video/mp4",
@@ -53,8 +52,8 @@ def mock_s3():
         m.upload_video = AsyncMock(
             return_value={
                 "success": True,
-                "s3_key": "videos/course_1/lecture_1/test_abc123.mp4",
-                "s3_url": "https://test-bucket.s3.amazonaws.com/videos/course_1/lecture_1/test_abc123.mp4",
+                "s3_key": "videos/course_1/test.mp4",
+                "s3_url": "https://test-bucket.s3.amazonaws.com/videos/course_1/test.mp4",
                 "file_size": 1024,
                 "display_filename": "test_video.mp4",
             }
@@ -71,7 +70,7 @@ def mock_s3_multipart():
     with patch("routers.admin_upload.s3_multipart_service") as m:
         m.create_multipart_upload.return_value = {
             "upload_id": "UPLOAD123ABC",
-            "key": "videos/course_1/lecture_1/test_abc123.mp4",
+            "key": "videos/course_1/test.mp4",
         }
         m.calculate_part_size.return_value = {
             "part_size": 10 * 1024 * 1024,
@@ -83,8 +82,8 @@ def mock_s3_multipart():
             {"part_number": 2, "url": "https://presigned-2.example.com"},
         ]
         m.complete_multipart_upload.return_value = {
-            "key": "videos/course_1/lecture_1/test_abc123.mp4",
-            "location": "https://test-bucket.s3.amazonaws.com/videos/course_1/lecture_1/test_abc123.mp4",
+            "key": "videos/course_1/test.mp4",
+            "location": "https://test-bucket.s3.amazonaws.com/videos/course_1/test.mp4",
             "etag": '"final-etag-123"',
         }
         m.abort_multipart_upload.return_value = {
@@ -138,8 +137,10 @@ class TestLocalUpload:
                 f"{BASE_URL}/",
                 files={"file": ("existing.txt", b"data", "text/plain")},
             )
-        assert resp.status_code == 400
-        assert "File already exists" in resp.json()["detail"]
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["filename"] == "existing.txt"
+        assert data["url"] == "/uploads/existing.txt"
 
 
 # ===================================================================
@@ -153,7 +154,6 @@ class TestVideoUpload:
         test_client: TestClient,
         seed_admin_user: User,
         seed_course_with_lectures: Course,
-        seed_lectures: list,
         mock_s3: Mock,
     ) -> None:
         resp = test_client.post(
@@ -161,13 +161,12 @@ class TestVideoUpload:
             files={"file": ("clip.mp4", b"fake-video-bytes", "video/mp4")},
             data={
                 "course_key": SEED_COURSE_WITH_LECTURES_KEY,
-                "lecture_key": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 200
         data = resp.json()
         assert data["success"] is True
-        assert data["s3_key"] == "videos/course_1/lecture_1/test_abc123.mp4"
+        assert data["s3_key"] == "videos/course_1/test.mp4"
         assert data["filename"] == "clip.mp4"
         mock_s3.upload_video.assert_called_once()
 
@@ -177,7 +176,7 @@ class TestVideoUpload:
         resp = test_client.post(
             f"{BASE_URL}/video",
             files={"file": ("clip.mp4", b"video", "video/mp4")},
-            data={"course_key": "not-a-uuid", "lecture_key": SEED_LECTURE_KEYS[0]},
+            data={"course_key": "not-a-uuid"},
         )
         assert resp.status_code == 422
 
@@ -192,7 +191,6 @@ class TestVideoUpload:
             files={"file": ("clip.mp4", b"video", "video/mp4")},
             data={
                 "course_key": "00000000-0000-4000-b000-999999999999",
-                "lecture_key": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 404
@@ -202,7 +200,6 @@ class TestVideoUpload:
         test_client: TestClient,
         seed_admin_user: User,
         seed_course_with_lectures: Course,
-        seed_lectures: list,
         mock_s3: Mock,
     ) -> None:
         resp = test_client.post(
@@ -210,7 +207,6 @@ class TestVideoUpload:
             files={"file": ("", b"video", "video/mp4")},
             data={
                 "course_key": SEED_COURSE_WITH_LECTURES_KEY,
-                "lecture_key": SEED_LECTURE_KEYS[0],
             },
         )
         # FastAPI/Starlette validates UploadFile before reaching the handler
@@ -221,7 +217,6 @@ class TestVideoUpload:
         test_client: TestClient,
         seed_admin_user: User,
         seed_course_with_lectures: Course,
-        seed_lectures: list,
         mock_s3: Mock,
     ) -> None:
         resp = test_client.post(
@@ -229,7 +224,6 @@ class TestVideoUpload:
             files={"file": ("doc.pdf", b"data", "application/pdf")},
             data={
                 "course_key": SEED_COURSE_WITH_LECTURES_KEY,
-                "lecture_key": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 400
@@ -240,7 +234,6 @@ class TestVideoUpload:
         test_client: TestClient,
         seed_admin_user: User,
         seed_course_with_lectures: Course,
-        seed_lectures: list,
         mock_s3: Mock,
     ) -> None:
         mock_s3.upload_video = AsyncMock(
@@ -251,7 +244,6 @@ class TestVideoUpload:
             files={"file": ("clip.mp4", b"video", "video/mp4")},
             data={
                 "course_key": SEED_COURSE_WITH_LECTURES_KEY,
-                "lecture_key": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 500
@@ -369,7 +361,6 @@ class TestMultipartInit:
         test_client: TestClient,
         seed_admin_user: User,
         seed_course_with_lectures: Course,
-        seed_lectures: list,
         mock_s3: Mock,
         mock_s3_multipart: Mock,
     ) -> None:
@@ -379,22 +370,45 @@ class TestMultipartInit:
                 "filename": "lecture.mp4",
                 "fileSize": 100 * 1024 * 1024,
                 "courseKey": SEED_COURSE_WITH_LECTURES_KEY,
-                "lectureKey": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 200
         data = resp.json()
         assert data["uploadId"] == "UPLOAD123ABC"
         assert data["numParts"] == 10
-        mock_s3.generate_unique_filename.assert_called_once()
+        assert data["alreadyExists"] is False
+        mock_s3.generate_s3_key.assert_called_once()
         mock_s3_multipart.create_multipart_upload.assert_called_once()
+
+    def test_init_already_exists(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course_with_lectures: Course,
+        mock_s3: Mock,
+        mock_s3_multipart: Mock,
+    ) -> None:
+        mock_s3.check_video_exists.return_value = True
+        resp = test_client.post(
+            f"{BASE_URL}/multipart/init",
+            json={
+                "filename": "lecture.mp4",
+                "fileSize": 100 * 1024 * 1024,
+                "courseKey": SEED_COURSE_WITH_LECTURES_KEY,
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["alreadyExists"] is True
+        assert data["uploadId"] == ""
+        assert data["numParts"] == 0
+        mock_s3_multipart.create_multipart_upload.assert_not_called()
 
     def test_init_file_too_large(
         self,
         test_client: TestClient,
         seed_admin_user: User,
         seed_course_with_lectures: Course,
-        seed_lectures: list,
         mock_s3: Mock,
         mock_s3_multipart: Mock,
     ) -> None:
@@ -407,7 +421,6 @@ class TestMultipartInit:
                 "filename": "huge.mp4",
                 "fileSize": over_limit,
                 "courseKey": SEED_COURSE_WITH_LECTURES_KEY,
-                "lectureKey": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 413
@@ -417,7 +430,6 @@ class TestMultipartInit:
         test_client: TestClient,
         seed_admin_user: User,
         seed_course_with_lectures: Course,
-        seed_lectures: list,
         mock_s3: Mock,
         mock_s3_multipart: Mock,
     ) -> None:
@@ -427,7 +439,6 @@ class TestMultipartInit:
                 "filename": "audio.mp3",
                 "fileSize": 1024,
                 "courseKey": SEED_COURSE_WITH_LECTURES_KEY,
-                "lectureKey": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 400
@@ -445,29 +456,9 @@ class TestMultipartInit:
                 "filename": "clip.mp4",
                 "fileSize": 1024,
                 "courseKey": "bad-uuid",
-                "lectureKey": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 422
-
-    def test_init_nonexistent_lecture_key(
-        self,
-        test_client: TestClient,
-        seed_admin_user: User,
-        seed_course_with_lectures: Course,
-        mock_s3: Mock,
-        mock_s3_multipart: Mock,
-    ) -> None:
-        resp = test_client.post(
-            f"{BASE_URL}/multipart/init",
-            json={
-                "filename": "clip.mp4",
-                "fileSize": 1024,
-                "courseKey": SEED_COURSE_WITH_LECTURES_KEY,
-                "lectureKey": "00000000-0000-4000-c000-999999999999",
-            },
-        )
-        assert resp.status_code == 404
 
 
 # ===================================================================
@@ -485,7 +476,7 @@ class TestMultipartUrls:
         resp = test_client.post(
             f"{BASE_URL}/multipart/urls",
             json={
-                "s3Key": "videos/course_1/lecture_1/clip.mp4",
+                "s3Key": "videos/course_1/lecture_1/test.mp4",
                 "uploadId": "UPLOAD123",
                 "numParts": 2,
             },
@@ -548,7 +539,7 @@ class TestMultipartComplete:
         resp = test_client.post(
             f"{BASE_URL}/multipart/complete",
             json={
-                "s3Key": "videos/course_1/lecture_1/clip.mp4",
+                "s3Key": "videos/course_1/clip.mp4",
                 "uploadId": "UPLOAD123",
                 "parts": [
                     {"PartNumber": 1, "ETag": "abc123"},
@@ -559,7 +550,7 @@ class TestMultipartComplete:
         assert resp.status_code == 200
         data = resp.json()
         assert data["success"] is True
-        assert data["s3Key"] == "videos/course_1/lecture_1/test_abc123.mp4"
+        assert data["s3Key"] == "videos/course_1/test.mp4"
         assert "etag" in data
         mock_s3_multipart.complete_multipart_upload.assert_called_once()
 
