@@ -181,7 +181,7 @@ const studentCourseLayoutRoute = new Route({
 const studentCourseIndexRoute = new Route({
     getParentRoute: () => studentCourseLayoutRoute,
     path: '/',
-    component: () => <PlaceholderPage title="講義を選択してください" />,
+    component: StudentCourse,
 })
 
 const studentLectureViewRoute = new Route({

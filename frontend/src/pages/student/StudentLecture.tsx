@@ -4,7 +4,7 @@ import { toast } from "react-toastify";
 import { Lecture, LectureKind } from "../../types/lectures";
 import { fetchStudentLecture } from "../../api/studentLectureApi";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
-import LectureBottomNav from "../../components/student/lecture/LectureBottomNav";
+
 import VideoSection from "../../components/student/lecture/VideoSection";
 import PdfSection from "../../components/student/lecture/PdfSection";
 import LectureContent from "../../components/student/lecture/LectureContent";
@@ -98,8 +98,7 @@ export default function StudentLecture() {
                 </div>
             </main>
 
-            {/* Mobile Bottom Nav */}
-            <LectureBottomNav />
+
 
             {/* PDF-specific: Floating Note Button (mobile only) */}
             {isDocument && (

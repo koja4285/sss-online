@@ -6,45 +6,15 @@ type LectureTabsProps = {
     kind?: LectureKind;
 };
 
-type TabKey = "lecture" | "curriculum" | "notes" | "community";
+type TabKey = "lecture" | "curriculum" | "notes";
 
-const LectureTabs: React.FC<LectureTabsProps> = ({ kind }) => {
+const LectureTabs: React.FC<LectureTabsProps> = () => {
     const [activeTab, setActiveTab] = useState<TabKey>("lecture");
 
-    const isVideo = kind === LectureKind.Video;
-
-    // Video-style tabs (underline border)
-    if (isVideo) {
-        const tabs: { key: TabKey; label: string }[] = [
-            { key: "lecture", label: "講義" },
-            { key: "curriculum", label: "カリキュラム" },
-            { key: "notes", label: "ノート" },
-            { key: "community", label: "コミュニティ" },
-        ];
-
-        return (
-            <div className="flex items-center gap-8 overflow-x-auto no-scrollbar border-b border-outline-variant/10">
-                {tabs.map((tab) => (
-                    <button
-                        key={tab.key}
-                        onClick={() => setActiveTab(tab.key)}
-                        className={`pb-3 text-sm whitespace-nowrap transition-colors ${activeTab === tab.key
-                                ? "border-b-2 border-primary text-primary font-semibold"
-                                : "text-on-surface-variant font-medium"
-                            }`}
-                    >
-                        {tab.label}
-                    </button>
-                ))}
-            </div>
-        );
-    }
-
-    // PDF-style tabs (pill/segment)
     const tabs: { key: TabKey; label: string }[] = [
-        { key: "lecture", label: "Lecture" },
-        { key: "curriculum", label: "Curriculum" },
-        { key: "notes", label: "Notes" },
+        { key: "lecture", label: "講義" },
+        { key: "curriculum", label: "カリキュラム" },
+        { key: "notes", label: "ノート" },
     ];
 
     return (
