@@ -156,6 +156,7 @@ def seed_admin_user(db_session: Session) -> User:
     from models.user import User, Role
 
     user = User(
+        id=1,
         user_key=ADMIN_USER_KEY,
         username="admin",
         password="hashed_not_used",
@@ -176,8 +177,10 @@ def seed_users(db_session: Session, seed_admin_user: User) -> List[User]:
     from models.user import User, Role
 
     users = []
+    startId = 2  # Start after the admin user
     for i, key in enumerate(STUDENT_USER_KEYS):
         u = User(
+            id=startId + i,
             user_key=key,
             username=f"student{i + 1}",
             password="hashed_not_used",

@@ -14,10 +14,8 @@ from fastapi.testclient import TestClient
 from models.course import Course
 from models.user import User
 from tests.e2e.conftest import (
-    ADMIN_USER_KEY,
     SEED_COURSE_KEY,
     SEED_COURSE_WITH_LECTURES_KEY,
-    SEED_LECTURE_KEYS,
     STUDENT_USER_KEYS,
 )
 

@@ -15,7 +15,7 @@ from db import Base
 from config import settings
 
 # Import all your models to ensure they are registered with SQLAlchemy
-from models import user, course, lecture, user_course, auth
+from models import user, course, lecture, user_course, auth, video_processing
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -20,7 +20,6 @@ from models.course import Course
 from models.user import User
 from tests.e2e.conftest import (
     SEED_COURSE_WITH_LECTURES_KEY,
-    SEED_LECTURE_KEYS,
 )
 
 pytestmark = pytest.mark.integration
@@ -591,7 +590,7 @@ class TestMultipartComplete:
         )
         assert resp.status_code == 400
 
-    def test_complete_with_lecture_key(
+    def test_complete_without_lecture_key(
         self,
         test_client: TestClient,
         seed_admin_user: User,
@@ -606,12 +605,12 @@ class TestMultipartComplete:
                 "s3Key": "videos/course_1/lecture_1/clip.mp4",
                 "uploadId": "UPLOAD123",
                 "parts": [{"PartNumber": 1, "ETag": "abc123"}],
-                "lectureKey": SEED_LECTURE_KEYS[0],
             },
         )
         assert resp.status_code == 200
         data = resp.json()
-        assert data["videoProcessingStarted"] is True
+        assert data["success"] is True
+        assert "videoProcessingStarted" not in data
 
 
 # ===================================================================

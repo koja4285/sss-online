@@ -46,7 +46,6 @@ export interface CompleteMultipartRequest {
     s3Key: string
     uploadId: string
     parts: UploadPart[]
-    lectureKey?: string
 }
 
 export interface CompleteMultipartResponse {
@@ -57,7 +56,6 @@ export interface CompleteMultipartResponse {
     fileSize: number
     displayFilename: string
     message: string
-    videoProcessingStarted?: boolean
 }
 
 // --- Abort ---

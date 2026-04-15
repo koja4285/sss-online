@@ -8,7 +8,6 @@ import logging
 from typing import List, Optional
 
 from auth.auth import require_admin
-from config import settings
 from crud import video_processing_crud
 from crud.key_utils import resolve_key
 from db import get_db
@@ -97,7 +96,7 @@ def start_video_processing(
 
     # Start MediaConvert job in background
     background_tasks.add_task(
-        _start_mediaconvert_job,
+        mediaconvert_service._start_mediaconvert_job,
         db_processing.id,
         url_value,
         lecture.id,
@@ -105,50 +104,6 @@ def start_video_processing(
     )
 
     return _build_processing_response(db, db_processing)
-
-
-def _start_mediaconvert_job(
-    processing_id: int, video_url: str, lecture_id: int, course_id: int
-):
-    """Background task to start MediaConvert job."""
-    from db import SessionLocal
-
-    db = SessionLocal()
-    try:
-        # Construct S3 URIs
-        input_s3_uri = f"s3://{settings.aws_s3_bucket_name}/{video_url}"
-        output_s3_path = f"s3://{settings.s3_output_bucket or settings.aws_s3_bucket_name}/{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}"
-
-        # Create MediaConvert job
-        job_info = mediaconvert_service.create_hls_job(
-            input_s3_uri=input_s3_uri,
-            output_s3_path=output_s3_path,
-            lecture_id=lecture_id,
-        )
-
-        # Update with job ID
-        video_processing_crud.update_video_processing_status(
-            db, processing_id, ProcessingStatus.PROCESSING, job_id=job_info["job_id"]
-        )
-
-        logger.info(
-            f"MediaConvert job started for lecture {lecture_id}: {job_info['job_id']}"
-        )
-
-    except Exception as e:
-        logger.error(f"Failed to start MediaConvert job: {e}")
-        # Sanitize error message
-        error_msg = "動画処理の開始に失敗しました"
-        if "MediaConvert" in str(e) or "S3" in str(e):
-            error_msg = "動画ファイルの処理中にエラーが発生しました"
-        video_processing_crud.update_video_processing_status(
-            db,
-            processing_id,
-            ProcessingStatus.FAILED,
-            error_message=error_msg,
-        )
-    finally:
-        db.close()
 
 
 @router.get("/{video_processing_key}", response_model=VideoProcessingDetailResponse)
@@ -343,7 +298,11 @@ def retry_failed_processing(
 
     # Start job in background
     background_tasks.add_task(
-        _start_mediaconvert_job, processing.id, url_value, lecture.id, lecture.course_id
+        mediaconvert_service._start_mediaconvert_job,
+        processing.id,
+        url_value,
+        lecture.id,
+        lecture.course_id,
     )
 
     db.refresh(processing)

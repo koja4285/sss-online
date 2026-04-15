@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from fastapi_camelcase import CamelModel
 from pydantic import BaseModel
@@ -48,7 +48,6 @@ class CompleteMultipartRequest(CamelModel):
     s3_key: str  # S3オブジェクトキー
     upload_id: str
     parts: List[UploadPart]
-    lecture_key: Optional[str] = None  # 自動HLS変換用
 
 
 class CompleteMultipartResponse(CamelModel):
@@ -59,7 +58,6 @@ class CompleteMultipartResponse(CamelModel):
     file_size: int
     display_filename: str
     message: str
-    video_processing_started: Optional[bool] = None
 
 
 class AbortMultipartRequest(CamelModel):

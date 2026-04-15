@@ -9,7 +9,6 @@ from crud.key_utils import resolve_key
 from db import get_db
 from fastapi import (
     APIRouter,
-    BackgroundTasks,
     Depends,
     File,
     Form,
@@ -18,7 +17,6 @@ from fastapi import (
 )
 from fastapi.responses import JSONResponse
 from models.course import Course
-from models.lecture import Lecture
 from models.upload import (
     AbortMultipartRequest,
     CompleteMultipartRequest,
@@ -369,8 +367,6 @@ async def get_multipart_upload_urls(
 @router.post("/multipart/complete", response_model=CompleteMultipartResponse)
 async def complete_multipart_upload(
     request: CompleteMultipartRequest,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
     current_user: dict = Depends(require_admin),
 ):
     """
@@ -378,7 +374,7 @@ async def complete_multipart_upload(
 
     クライアントが全パーツのアップロードを完了した後に呼び出す。
     S3が自動的にパーツを結合して1つのファイルを作成。
-    lecture_idが指定されている場合、自動的にHLS変換を開始する。
+    HLS変換はレクチャー作成時に自動開始される。
     """
     try:
         # パーツ情報の検証
@@ -415,20 +411,6 @@ async def complete_multipart_upload(
             display_filename=s3_service.get_display_filename(request.s3_key),
             message="動画のアップロードが完了しました",
         )
-
-        # lecture_keyが指定されている場合、HLS変換を自動開始
-        if request.lecture_key:
-            db_lecture = resolve_key(
-                db, Lecture, Lecture.lecture_key, request.lecture_key
-            )
-            background_tasks.add_task(
-                _start_video_processing_after_upload,
-                lecture_id=db_lecture.id,
-                s3_key=request.s3_key,
-            )
-            response.message += "。HLS変換を開始しました"
-            response.video_processing_started = True
-            logger.info(f"Auto-starting video processing for lecture {db_lecture.id}")
 
         return response
 
@@ -494,61 +476,3 @@ async def list_multipart_uploads(current_user: dict = Depends(require_admin)):
             status_code=500,
             detail=f"マルチパートアップロード一覧の取得に失敗しました: {str(e)}",
         )
-
-
-def _start_video_processing_after_upload(lecture_id: int, s3_key: str):
-    """
-    アップロード完了後にHLS変換を自動的に開始するバックグラウンドタスク
-
-    Args:
-        lecture_id: レクチャーID
-        s3_key: S3のキー（動画ファイルパス）
-    """
-    from crud import video_processing_crud
-    from db import SessionLocal
-    from models.lecture import Lecture
-    from models.video_processing import ProcessingStatus, VideoProcessingCreate
-    from routers.admin_video_processing import _start_mediaconvert_job
-
-    db = SessionLocal()
-    try:
-        # Get lecture object
-        lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
-        if not lecture:
-            logger.error(f"Lecture {lecture_id} not found")
-            return
-
-        # 既存の処理中ジョブをチェック
-        existing_processing = video_processing_crud.get_video_processing_by_lecture(
-            db, lecture_id
-        )
-        if existing_processing and existing_processing.status in [
-            ProcessingStatus.PENDING,
-            ProcessingStatus.PROCESSING,
-        ]:
-            logger.warning(
-                f"Lecture {lecture_id} already has a processing job in progress. Skipping auto-start."
-            )
-            return
-
-        # VideoProcessingレコードを作成
-        processing_create = VideoProcessingCreate(
-            lecture_id=lecture_id, status=ProcessingStatus.PENDING
-        )
-        db_processing = video_processing_crud.create_video_processing(
-            db, processing_create
-        )
-
-        logger.info(
-            f"Created video processing record {db_processing.id} for lecture {lecture_id}"
-        )
-
-        # MediaConvertジョブを開始（既存のバックグラウンドタスクを再利用）
-        _start_mediaconvert_job(db_processing.id, s3_key, lecture.id, lecture.course_id)
-
-    except Exception as e:
-        logger.error(
-            f"Failed to auto-start video processing for lecture {lecture_id}: {e}"
-        )
-    finally:
-        db.close()

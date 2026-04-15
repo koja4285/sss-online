@@ -3,8 +3,9 @@ import uuid
 
 from auth.auth import require_admin
 from crud.key_utils import resolve_key, resolve_keys_batch
+from crud.video_processing_crud import start_video_processing_for_lecture
 from db import get_db
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from models.course import Course
 from models.lecture import Lecture, LectureCreate, LectureResponse, LectureUpdate
 from sqlalchemy import func
@@ -103,6 +104,7 @@ def get_lecture(
 @router.post("", response_model=LectureResponse, status_code=status.HTTP_201_CREATED)
 def create_lecture(
     lecture: LectureCreate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
@@ -136,6 +138,15 @@ def create_lecture(
     db.add(db_lecture)
     db.commit()
     db.refresh(db_lecture)
+
+    # 動画レクチャー (kind=1) でURLが設定されている場合、HLS変換を自動開始
+    if db_lecture.kind == 1 and db_lecture.url:
+        background_tasks.add_task(
+            start_video_processing_for_lecture,
+            lecture_id=db_lecture.id,
+            s3_key=db_lecture.url,
+        )
+
     return _build_lecture_response(db, db_lecture)
 
 
@@ -143,11 +154,13 @@ def create_lecture(
 def update_lecture(
     lecture_key: str,
     lecture_update: LectureUpdate,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
     db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
+    old_url = db_lecture.url
     update_data = lecture_update.model_dump(exclude_unset=True)
 
     # Resolve course_key to internal course_id if provided
@@ -170,6 +183,15 @@ def update_lecture(
 
     db.commit()
     db.refresh(db_lecture)
+
+    # 動画ファイルが変更された場合、HLS変換を自動開始
+    if db_lecture.kind == 1 and db_lecture.url and db_lecture.url != old_url:
+        background_tasks.add_task(
+            start_video_processing_for_lecture,
+            lecture_id=db_lecture.id,
+            s3_key=db_lecture.url,
+        )
+
     return _build_lecture_response(db, db_lecture)
 
 
