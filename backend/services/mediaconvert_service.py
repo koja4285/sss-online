@@ -9,7 +9,14 @@ from typing import Any, Dict, List, Optional
 import boto3
 from botocore.exceptions import ClientError
 from crud import video_processing_crud
-from models.video_processing import ProcessingStatus
+from fastapi import BackgroundTasks, HTTPException
+from models.lecture import Lecture
+from models.video_processing import (
+    ProcessingStatus,
+    VideoProcessing,
+    VideoProcessingCreate,
+)
+from sqlalchemy.orm import Session
 from config import settings
 
 logger = logging.getLogger(__name__)
@@ -44,34 +51,41 @@ class MediaConvertService:
                 "MediaConvert role ARN not configured. Video processing features will be unavailable."
             )
 
-    def check_hls_output_exists(self, course_id: int, lecture_id: int) -> bool:
+    def check_hls_output_exists(
+        self, course_id: int, lecture_id: int, video_s3_key: str
+    ) -> bool:
         """
-        HLS変換済みファイルが既にS3に存在するかチェック
+        現在の動画ファイルに対応するHLSマスタープレイリストがS3に存在するかチェック
 
         Args:
             course_id: コースID
             lecture_id: レクチャーID
+            video_s3_key: 動画ファイルのS3キー（例: uploads/my_video.mp4）
 
         Returns:
-            True if HLS master playlist exists
+            True if HLS master playlist for this specific video exists
         """
         if not self.s3_client:
             return False
 
         bucket = settings.s3_output_bucket or settings.aws_s3_bucket_name
-        prefix = (
-            f"{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}/hls/"
-        )
+        # Derive expected master playlist name from input filename
+        # MediaConvert: uploads/my_video.mp4 → my_video.m3u8
+        import os
+
+        base_name = os.path.splitext(os.path.basename(video_s3_key))[0]
+        master_key = f"{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}/hls/{base_name}.m3u8"
 
         try:
-            response = self.s3_client.list_objects_v2(
-                Bucket=bucket, Prefix=prefix, MaxKeys=1
-            )
-            return response.get("KeyCount", 0) > 0
-        except Exception as e:
+            self.s3_client.head_object(Bucket=bucket, Key=master_key)
+            return True
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "404":
+                return False
             logger.warning(f"Error checking HLS output for lecture {lecture_id}: {e}")
             return False
 
+    @staticmethod
     def _start_mediaconvert_job(
         processing_id: int, video_url: str, lecture_id: int, course_id: int
     ):
@@ -447,6 +461,189 @@ class MediaConvertService:
             logger.error(f"Error extracting output URLs: {e}")
 
         return outputs
+
+    def start_processing(
+        self,
+        db: Session,
+        lecture: Lecture,
+        background_tasks: BackgroundTasks,
+    ) -> VideoProcessing:
+        """
+        ビデオ処理ジョブを開始する（APIエンドポイント用）
+
+        - 重複ジョブチェックを行い、既にジョブが実行中の場合はHTTPExceptionを発生
+        - VideoProcessingレコードを作成
+        - バックグラウンドでMediaConvertジョブをスケジュール
+        """
+        existing = video_processing_crud.get_video_processing_by_lecture(db, lecture.id)
+        if existing and existing.status in [
+            ProcessingStatus.PENDING,
+            ProcessingStatus.PROCESSING,
+        ]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"この講義は既に処理中です（ステータス: {existing.status}）",
+            )
+
+        db_processing = video_processing_crud.create_video_processing(
+            db,
+            VideoProcessingCreate(
+                lecture_id=lecture.id, status=ProcessingStatus.PENDING
+            ),
+        )
+
+        background_tasks.add_task(
+            self._start_mediaconvert_job,
+            db_processing.id,
+            lecture.url,
+            lecture.id,
+            lecture.course_id,
+        )
+
+        return db_processing
+
+    def retry_processing(
+        self,
+        db: Session,
+        processing: VideoProcessing,
+        lecture: Lecture,
+        background_tasks: BackgroundTasks,
+    ) -> VideoProcessing:
+        """失敗したビデオ処理ジョブをリトライする"""
+        if str(processing.status.value) != ProcessingStatus.FAILED.value:
+            raise HTTPException(
+                status_code=400, detail="失敗した処理のみリトライできます"
+            )
+
+        if not lecture or not lecture.url:
+            raise HTTPException(
+                status_code=400, detail="講義または動画ファイルが見つかりません"
+            )
+
+        video_processing_crud.update_video_processing_status(
+            db, processing.id, ProcessingStatus.PENDING, error_message=None
+        )
+
+        background_tasks.add_task(
+            self._start_mediaconvert_job,
+            processing.id,
+            lecture.url,
+            lecture.id,
+            lecture.course_id,
+        )
+
+        db.refresh(processing)
+        return processing
+
+    def start_processing_background(self, lecture_id: int, s3_key: str) -> None:
+        """
+        レクチャー作成・更新時に自動的にHLS変換を開始するバックグラウンドタスク
+
+        - 重複ジョブチェック（処理中のジョブがあればスキップ）
+        - HLS変換済みチェック（変換済みならスキップ）
+        """
+        from db import SessionLocal
+
+        db = SessionLocal()
+        processing_id: Optional[int] = None
+        course_id: Optional[int] = None
+        try:
+            lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
+            if not lecture:
+                logger.error(f"Lecture {lecture_id} not found")
+                return
+
+            existing = video_processing_crud.get_video_processing_by_lecture(
+                db, lecture_id
+            )
+            if existing and existing.status in [
+                ProcessingStatus.PENDING,
+                ProcessingStatus.PROCESSING,
+            ]:
+                logger.warning(
+                    f"Lecture {lecture_id} already has a processing job in progress. Skipping."
+                )
+                return
+
+            if self.check_hls_output_exists(lecture.course_id, lecture_id, s3_key):
+                logger.info(
+                    f"HLS output already exists for lecture {lecture_id}. Skipping conversion."
+                )
+                return
+
+            db_processing = video_processing_crud.create_video_processing(
+                db,
+                VideoProcessingCreate(
+                    lecture_id=lecture_id, status=ProcessingStatus.PENDING
+                ),
+            )
+            processing_id = db_processing.id
+            course_id = lecture.course_id
+            logger.info(
+                f"Created video processing record {processing_id} for lecture {lecture_id}"
+            )
+        except Exception as e:
+            logger.error(
+                f"Failed to prepare video processing for lecture {lecture_id}: {e}"
+            )
+            return
+        finally:
+            db.close()
+
+        if processing_id is not None:
+            self._start_mediaconvert_job(
+                processing_id,
+                s3_key,
+                lecture_id,
+                course_id,  # type: ignore[arg-type]
+            )
+
+    def sync_job_status(
+        self,
+        db: Session,
+        processing: VideoProcessing,
+    ) -> Dict[str, Any]:
+        """
+        MediaConvertのジョブステータスをポーリングし、DBを更新する
+
+        Returns dict with keys: progress, status (if changed), outputs (if complete), error_message (if failed)
+        """
+        if processing.job_id is None or processing.status not in [
+            ProcessingStatus.PROCESSING,
+            ProcessingStatus.PENDING,
+            ProcessingStatus.COMPLETED,
+        ]:
+            return {}
+
+        try:
+            job_status = self.get_job_status(processing.job_id)
+            result: Dict[str, Any] = {"progress": job_status.get("progress", 0)}
+
+            if job_status["status"] == "COMPLETE":
+                outputs = job_status.get("outputs") or {}
+                video_processing_crud.update_video_processing_outputs(
+                    db, processing.id, outputs, outputs.get("thumbnail_url")
+                )
+                result["status"] = ProcessingStatus.COMPLETED
+                result["progress"] = 100
+                result["outputs"] = outputs
+
+            elif job_status["status"] == "ERROR":
+                error_msg = job_status.get("error_message")
+                video_processing_crud.update_video_processing_status(
+                    db,
+                    processing.id,
+                    ProcessingStatus.FAILED,
+                    error_message=error_msg,
+                )
+                result["status"] = ProcessingStatus.FAILED
+                result["error_message"] = error_msg
+
+            return result
+
+        except Exception as e:
+            logger.error(f"Failed to get MediaConvert job status: {e}")
+            return {}
 
     def cancel_job(self, job_id: str) -> bool:
         """

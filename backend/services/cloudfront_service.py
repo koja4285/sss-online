@@ -5,6 +5,7 @@ HLS動画の安全な配信と、時間制限付きアクセス制御を提供�
 botocore.signers.CloudFrontSigner を使用してRSA-SHA1署名を行う。
 """
 
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
@@ -89,7 +90,9 @@ class CloudFrontService:
             署名付きURL、または失敗時はNone
         """
         if not self._signer:
-            logger.error("CloudFrontSigner not initialized — check key pair ID and private key path")
+            logger.error(
+                "CloudFrontSigner not initialized — check key pair ID and private key path"
+            )
             return None
 
         if not self.cloudfront_domain:
@@ -98,7 +101,9 @@ class CloudFrontService:
 
         try:
             url = f"https://{self.cloudfront_domain}/{s3_key}"
-            expire_date = datetime.now(timezone.utc) + timedelta(minutes=expires_in_minutes)
+            expire_date = datetime.now(timezone.utc) + timedelta(
+                minutes=expires_in_minutes
+            )
 
             # generate_presigned_url uses a canned policy internally
             signed_url = self._signer.generate_presigned_url(
@@ -106,7 +111,9 @@ class CloudFrontService:
                 date_less_than=expire_date,
             )
 
-            logger.info(f"Signed URL generated for {s3_key}, expires in {expires_in_minutes}min")
+            logger.info(
+                f"Signed URL generated for {s3_key}, expires in {expires_in_minutes}min"
+            )
             return signed_url
 
         except Exception as e:
@@ -134,6 +141,77 @@ class CloudFrontService:
         """
         s3_key = f"{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}/hls/{master_playlist_filename}"
         return self.generate_signed_url(s3_key, expires_in_minutes)
+
+    def generate_hls_signing_params(
+        self,
+        course_id: int,
+        lecture_id: int,
+        master_playlist_filename: str,
+        expires_in_minutes: int = 120,
+    ) -> Optional[dict]:
+        """
+        HLSストリーミング用のCloudFront署名パラメータを生成
+
+        ワイルドカードカスタムポリシーを使用し、HLS関連の全ファイル
+        （バリアントプレイリスト・セグメント）に同じ署名パラメータでアクセス可能にする。
+        """
+        if not self._signer or not self.cloudfront_domain:
+            logger.error(
+                "CloudFrontSigner not initialized — check key pair ID and private key path"
+            )
+            return None
+
+        try:
+            wildcard_resource = (
+                f"https://{self.cloudfront_domain}/"
+                f"{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}/*"
+            )
+
+            expire_date = datetime.now(timezone.utc) + timedelta(
+                minutes=expires_in_minutes
+            )
+            epoch_time = int(expire_date.timestamp())
+
+            custom_policy = json.dumps(
+                {
+                    "Statement": [
+                        {
+                            "Resource": wildcard_resource,
+                            "Condition": {
+                                "DateLessThan": {"AWS:EpochTime": epoch_time}
+                            },
+                        }
+                    ]
+                },
+                separators=(",", ":"),
+            )
+
+            master_url = (
+                f"https://{self.cloudfront_domain}/"
+                f"{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}/"
+                f"hls/{master_playlist_filename}"
+            )
+
+            signed_url = self._signer.generate_presigned_url(
+                master_url,
+                policy=custom_policy,
+            )
+
+            signing_query_string = signed_url.split("?", 1)[1]
+
+            logger.info(
+                f"HLS signing params generated for course_{course_id}/lecture_{lecture_id}, "
+                f"expires in {expires_in_minutes}min"
+            )
+
+            return {
+                "url": master_url,
+                "signing_query_string": signing_query_string,
+            }
+
+        except Exception as e:
+            logger.error(f"Failed to generate HLS signing params: {e}")
+            return None
 
     def generate_thumbnail_url(
         self,

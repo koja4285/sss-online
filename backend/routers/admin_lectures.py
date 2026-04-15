@@ -3,8 +3,8 @@ import uuid
 
 from auth.auth import require_admin
 from crud.key_utils import resolve_key, resolve_keys_batch
-from crud.video_processing_crud import start_video_processing_for_lecture
 from db import get_db
+from services.mediaconvert_service import mediaconvert_service
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from models.course import Course
 from models.lecture import Lecture, LectureCreate, LectureResponse, LectureUpdate
@@ -142,9 +142,9 @@ def create_lecture(
     # 動画レクチャー (kind=1) でURLが設定されている場合、HLS変換を自動開始
     if db_lecture.kind == 1 and db_lecture.url:
         background_tasks.add_task(
-            start_video_processing_for_lecture,
-            lecture_id=db_lecture.id,
-            s3_key=db_lecture.url,
+            mediaconvert_service.start_processing_background,
+            db_lecture.id,
+            db_lecture.url,
         )
 
     return _build_lecture_response(db, db_lecture)
@@ -187,9 +187,9 @@ def update_lecture(
     # 動画ファイルが変更された場合、HLS変換を自動開始
     if db_lecture.kind == 1 and db_lecture.url and db_lecture.url != old_url:
         background_tasks.add_task(
-            start_video_processing_for_lecture,
-            lecture_id=db_lecture.id,
-            s3_key=db_lecture.url,
+            mediaconvert_service.start_processing_background,
+            db_lecture.id,
+            db_lecture.url,
         )
 
     return _build_lecture_response(db, db_lecture)

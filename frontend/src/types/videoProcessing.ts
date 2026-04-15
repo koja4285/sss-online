@@ -52,3 +52,14 @@ export interface ProcessingStatusBadgeProps {
     status: ProcessingStatus;
     progress?: number;
 }
+
+export interface SignedUrlResponse {
+    url: string;
+    expiresInMinutes: number;
+}
+
+export interface HlsStreamResponse {
+    url: string;
+    expiresInMinutes: number;
+    signingQueryString: string;
+}

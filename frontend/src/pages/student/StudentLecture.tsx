@@ -3,6 +3,7 @@ import { useParams } from "@tanstack/react-router";
 import { toast } from "react-toastify";
 import { Lecture, LectureKind } from "../../types/lectures";
 import { fetchStudentLecture } from "../../api/studentLectureApi";
+import { fetchStreamUrl, fetchThumbnailUrl } from "../../api/videoStreamingApi";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
 
 import VideoSection from "../../components/student/lecture/VideoSection";
@@ -10,13 +11,18 @@ import PdfSection from "../../components/student/lecture/PdfSection";
 import LectureContent from "../../components/student/lecture/LectureContent";
 
 export default function StudentLecture() {
-    const { lectureKey } = useParams({ strict: false }) as {
+    const { courseKey, lectureKey } = useParams({ strict: false }) as {
         courseKey: string;
         lectureKey: string;
     };
 
     const [lecture, setLecture] = useState<Lecture | null>(null);
     const [loading, setLoading] = useState(true);
+    const [streamUrl, setStreamUrl] = useState<string | undefined>();
+    const [signingQueryString, setSigningQueryString] = useState<string | undefined>();
+    const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>();
+    const [streamLoading, setStreamLoading] = useState(false);
+    const [processingStatus, setProcessingStatus] = useState<string | undefined>();
 
     useEffect(() => {
         const load = async () => {
@@ -31,6 +37,42 @@ export default function StudentLecture() {
         };
         load();
     }, [lectureKey]);
+
+    useEffect(() => {
+        if (!lecture || lecture.kind !== LectureKind.Video) return;
+
+        const loadStreamUrls = async () => {
+            setStreamLoading(true);
+            try {
+                const [streamRes, thumbRes] = await Promise.allSettled([
+                    fetchStreamUrl(courseKey, lectureKey),
+                    fetchThumbnailUrl(courseKey, lectureKey),
+                ]);
+
+                if (streamRes.status === "fulfilled") {
+                    setStreamUrl(streamRes.value.url);
+                    setSigningQueryString(streamRes.value.signingQueryString);
+                } else {
+                    const err = streamRes.reason;
+                    const status = err?.response?.status;
+                    if (status === 400) {
+                        setProcessingStatus("processing");
+                    } else if (status === 404) {
+                        setProcessingStatus("pending");
+                    } else {
+                        setProcessingStatus("failed");
+                    }
+                }
+
+                if (thumbRes.status === "fulfilled") {
+                    setThumbnailUrl(thumbRes.value.url);
+                }
+            } finally {
+                setStreamLoading(false);
+            }
+        };
+        loadStreamUrls();
+    }, [lecture, courseKey, lectureKey]);
 
     if (loading) {
         return (
@@ -70,7 +112,14 @@ export default function StudentLecture() {
                     {/* Left: media area */}
                     <div className="flex-1 bg-surface md:overflow-y-auto">
                         {isVideo && (
-                            <VideoSection thumbnailUrl={lecture.url} title={lecture.title} />
+                            <VideoSection
+                                streamUrl={streamUrl}
+                                signingQueryString={signingQueryString}
+                                thumbnailUrl={thumbnailUrl}
+                                title={lecture.title}
+                                loading={streamLoading}
+                                processingStatus={processingStatus}
+                            />
                         )}
                         {isDocument && (
                             <PdfSection thumbnailUrl={lecture.url} title={lecture.title} />
@@ -85,7 +134,14 @@ export default function StudentLecture() {
                 {/* --- Mobile layout --- */}
                 <div className="md:hidden">
                     {isVideo && (
-                        <VideoSection thumbnailUrl={lecture.url} title={lecture.title} />
+                        <VideoSection
+                            streamUrl={streamUrl}
+                            signingQueryString={signingQueryString}
+                            thumbnailUrl={thumbnailUrl}
+                            title={lecture.title}
+                            loading={streamLoading}
+                            processingStatus={processingStatus}
+                        />
                     )}
                     {isDocument && (
                         <PdfSection thumbnailUrl={lecture.url} title={lecture.title} />

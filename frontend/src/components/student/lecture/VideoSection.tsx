@@ -1,51 +1,70 @@
 import React from "react";
 import MaterialIcon from "../../ui/MaterialIcon";
+import HlsVideoPlayer from "./HlsVideoPlayer";
 
 type VideoSectionProps = {
+    streamUrl?: string;
+    signingQueryString?: string;
     thumbnailUrl?: string;
     title: string;
+    loading?: boolean;
+    processingStatus?: string;
 };
 
-const VideoSection: React.FC<VideoSectionProps> = ({ thumbnailUrl, title }) => {
-    return (
-        <section className="relative aspect-video w-full overflow-hidden bg-on-surface">
-            {thumbnailUrl ? (
-                <img
-                    alt={title}
-                    className="w-full h-full object-cover opacity-60"
-                    src={thumbnailUrl}
-                />
-            ) : (
-                <div className="w-full h-full flex items-center justify-center bg-surface-container">
-                    <MaterialIcon name="smart_display" size="xl" className="text-outline" />
+const VideoSection: React.FC<VideoSectionProps> = ({
+    streamUrl,
+    signingQueryString,
+    thumbnailUrl,
+    title,
+    loading,
+    processingStatus,
+}) => {
+    // Loading state
+    if (loading) {
+        return (
+            <section className="relative aspect-video w-full overflow-hidden bg-on-surface flex items-center justify-center">
+                <div className="text-center text-white">
+                    <MaterialIcon name="hourglass_empty" size="xl" className="animate-pulse" />
+                    <p className="text-sm font-label mt-2">読み込み中...</p>
                 </div>
-            )}
+            </section>
+        );
+    }
 
-            {/* Video Overlay Controls */}
-            <div className="absolute inset-0 flex flex-col justify-between p-4 bg-gradient-to-t from-black/60 via-transparent to-black/20">
-                <div className="flex justify-end">
-                    <span className="bg-black/40 backdrop-blur-md px-2 py-1 rounded text-[10px] font-label text-white uppercase tracking-widest">
-                        HD
-                    </span>
-                </div>
-                <div className="flex flex-col gap-2">
-                    {/* Progress Bar */}
-                    <div className="relative h-1.5 w-full bg-white/20 rounded-full overflow-hidden">
-                        <div className="absolute top-0 left-0 h-full w-0 bg-secondary-container" />
-                    </div>
-                    <div className="flex items-center justify-between text-white">
-                        <div className="flex items-center gap-4">
-                            <MaterialIcon name="play_arrow" fill className="cursor-pointer" />
-                            <MaterialIcon name="skip_next" fill className="cursor-pointer" />
-                            <MaterialIcon name="volume_up" className="cursor-pointer text-lg" />
-                            <span className="text-xs font-label">00:00 / 00:00</span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <MaterialIcon name="settings" className="cursor-pointer" />
-                            <MaterialIcon name="fullscreen" className="cursor-pointer" />
-                        </div>
-                    </div>
-                </div>
+    // Stream URL available — play video
+    if (streamUrl) {
+        return (
+            <section className="relative w-full overflow-hidden bg-black">
+                <HlsVideoPlayer
+                    streamUrl={streamUrl}
+                    signingQueryString={signingQueryString}
+                    thumbnailUrl={thumbnailUrl}
+                    title={title}
+                />
+            </section>
+        );
+    }
+
+    // Processing not complete or no video available
+    return (
+        <section className="relative aspect-video w-full overflow-hidden bg-on-surface flex items-center justify-center">
+            <div className="text-center text-white">
+                {processingStatus === "processing" || processingStatus === "pending" ? (
+                    <>
+                        <MaterialIcon name="sync" size="xl" className="animate-spin" />
+                        <p className="text-sm font-label mt-2">動画処理中...</p>
+                    </>
+                ) : processingStatus === "failed" ? (
+                    <>
+                        <MaterialIcon name="error_outline" size="xl" />
+                        <p className="text-sm font-label mt-2">動画処理に失敗しました</p>
+                    </>
+                ) : (
+                    <>
+                        <MaterialIcon name="smart_display" size="xl" className="text-outline" />
+                        <p className="text-sm font-label mt-2">動画が利用できません</p>
+                    </>
+                )}
             </div>
         </section>
     );

@@ -55,8 +55,8 @@ class VideoProcessing(Base):
     master_playlist_name: Mapped[Optional[str]] = mapped_column(
         "MasterPlaylistName", String(500), nullable=True
     )  # Master playlist filename (e.g., uploadTestFile_177114.m3u8)
-    thumbnail_url: Mapped[Optional[str]] = mapped_column(
-        "ThumbnailUrl", String(500), nullable=True
+    thumbnail_name: Mapped[Optional[str]] = mapped_column(
+        "ThumbnailName", String(500), nullable=True
     )
     error_message: Mapped[Optional[str]] = mapped_column(
         "ErrorMessage", Text, nullable=True
@@ -97,7 +97,7 @@ class VideoProcessingUpdate(CamelModel):
     job_id: Optional[str] = None
     output_urls: Optional[str] = None  # JSON string
     master_playlist_name: Optional[str] = None  # Master playlist filename
-    thumbnail_url: Optional[str] = None
+    thumbnail_name: Optional[str] = None
     error_message: Optional[str] = None
 
     @field_validator("status", mode="before")
@@ -115,7 +115,7 @@ class VideoProcessingResponse(CamelModel):
     status: ProcessingStatus
     job_id: Optional[str] = None
     output_urls: Optional[str] = None
-    thumbnail_url: Optional[str] = None
+    thumbnail_name: Optional[str] = None
     error_message: Optional[str] = None
     created_date: datetime
     updated_date: Optional[datetime] = None

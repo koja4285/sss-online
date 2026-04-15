@@ -276,7 +276,7 @@ class TestVideoProcessingCrud:
         assert result == sample_video_processing
         assert result.status == ProcessingStatus.COMPLETED
         assert result.output_urls == json.dumps(output_urls)
-        assert result.thumbnail_url == "s3://bucket/thumb.jpg"
+        assert result.thumbnail_name == "thumb.jpg"
         mock_db_session.commit.assert_called_once()
 
     def test_update_video_processing_outputs_not_found(self, mock_db_session):

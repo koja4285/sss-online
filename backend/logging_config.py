@@ -5,8 +5,31 @@ JSON形式のログ出力（CloudWatch Logs対応）
 
 import logging
 import json
+import os
 import sys
 from datetime import datetime, timezone
+
+LEVEL_COLORS = {
+    "DEBUG": "\033[36m",  # cyan
+    "INFO": "\033[32m",  # green
+    "WARNING": "\033[33m",  # yellow
+    "ERROR": "\033[31m",  # red
+    "CRITICAL": "\033[35m",  # magenta
+}
+RESET = "\033[0m"
+BOLD = "\033[1m"
+
+
+class ColorFormatter(logging.Formatter):
+    """Human-readable colored formatter for local development."""
+
+    FMT = "%(asctime)s  {bold}{color}%(levelname)-8s{reset}  %(name)s  %(message)s"
+
+    def format(self, record: logging.LogRecord) -> str:
+        color = LEVEL_COLORS.get(record.levelname, "")
+        fmt = self.FMT.format(bold=BOLD, color=color, reset=RESET)
+        formatter = logging.Formatter(fmt, datefmt="%H:%M:%S")
+        return formatter.format(record)
 
 
 class JsonFormatter(logging.Formatter):
@@ -64,7 +87,11 @@ def setup_logging(log_level: str = "INFO") -> None:
     # JSON フォーマッターでstdoutに出力
     handler = logging.StreamHandler(sys.stdout)
     handler.setLevel(level)
-    handler.setFormatter(JsonFormatter())
+    if os.getenv("LOG_FORMAT", "json").lower() == "color":
+        handler.setFormatter(ColorFormatter())
+    else:
+        handler.setFormatter(JsonFormatter())
+
     root_logger.addHandler(handler)
 
     # uvicorn のログレベルも合わせる

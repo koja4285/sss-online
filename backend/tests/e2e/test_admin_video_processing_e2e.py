@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from models.lecture import Lecture
 from models.user import User
-from models.video_processing import VideoProcessing
+from models.video_processing import ProcessingStatus, VideoProcessing
 from tests.e2e.conftest import (
     SEED_LECTURE_NO_VIDEO_KEY,
     SEED_LECTURE_WITH_VIDEO_KEY,
@@ -41,10 +41,7 @@ def mock_mediaconvert():
     """Patch mediaconvert_service used by admin_video_processing endpoints."""
     with patch("routers.admin_video_processing.mediaconvert_service") as m:
         m.create_hls_job.return_value = {"job_id": "JOB-TEST-001"}
-        m.get_job_status.return_value = {
-            "status": "PROGRESSING",
-            "progress": 50,
-        }
+        m.sync_job_status.return_value = {"progress": 50}
         yield m
 
 
@@ -176,8 +173,8 @@ class TestGetVideoProcessingStatus:
         mock_s3: Mock,
     ) -> None:
         """When MediaConvert reports COMPLETE, response status should be COMPLETED."""
-        mock_mediaconvert.get_job_status.return_value = {
-            "status": "COMPLETE",
+        mock_mediaconvert.sync_job_status.return_value = {
+            "status": ProcessingStatus.COMPLETED,
             "progress": 100,
             "outputs": {
                 "hls_master_url": "s3://test-bucket/processed/master.m3u8",
@@ -201,8 +198,8 @@ class TestGetVideoProcessingStatus:
         mock_s3: Mock,
     ) -> None:
         """When MediaConvert reports ERROR, response status should be FAILED."""
-        mock_mediaconvert.get_job_status.return_value = {
-            "status": "ERROR",
+        mock_mediaconvert.sync_job_status.return_value = {
+            "status": ProcessingStatus.FAILED,
             "error_message": "変換エラーが発生しました",
         }
         resp = test_client.get(f"{BASE_URL}/{SEED_VP_PROCESSING_KEY}")

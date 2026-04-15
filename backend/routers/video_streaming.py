@@ -5,13 +5,13 @@ HLS動画配信用の署名付きURL生成と、アクセス制御を提供。
 """
 
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from fastapi_camelcase import CamelModel
 from sqlalchemy.orm import Session
 
 from auth.auth import get_current_user
+from models.video_processing import ProcessingStatus
 from crud.key_utils import resolve_key
 from db import get_db
 from services.cloudfront_service import cloudfront_service
@@ -24,24 +24,23 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/courses", tags=["Video Streaming"])
 
 
-class SignedUrlResponse(BaseModel):
+class SignedUrlResponse(CamelModel):
     """署名付きURL レスポンス"""
 
     url: str
     expires_in_minutes: int
 
-    model_config = ConfigDict(
-        json_schema_extra={
-            "example": {
-                "url": "https://d123abc456.cloudfront.net/processed/lecture_1/hls/master.m3u8?Policy=...",
-                "expires_in_minutes": 60,
-            }
-        }
-    )
+
+class HlsStreamResponse(CamelModel):
+    """HLSストリーミング レスポンス（署名パラメータ付き）"""
+
+    url: str
+    expires_in_minutes: int
+    signing_query_string: str
 
 
 @router.get(
-    "/{course_key}/lectures/{lecture_key}/stream", response_model=SignedUrlResponse
+    "/{course_key}/lectures/{lecture_key}/stream", response_model=HlsStreamResponse
 )
 def get_hls_stream_url(
     course_key: str,
@@ -65,7 +64,7 @@ def get_hls_stream_url(
         if not video_processing:
             raise HTTPException(status_code=404, detail="処理済み動画が見つかりません")
 
-        if video_processing.status != "completed":
+        if video_processing.status != ProcessingStatus.COMPLETED:
             raise HTTPException(
                 status_code=400, detail="動画処理がまだ完了していません"
             )
@@ -76,27 +75,28 @@ def get_hls_stream_url(
                 status_code=400, detail="マスタープレイリスト情報が利用できません"
             )
 
-        # 署名付きURLを生成
-        signed_url = cloudfront_service.generate_master_playlist_url(
+        # ワイルドカードカスタムポリシーで署名パラメータを生成
+        result = cloudfront_service.generate_hls_signing_params(
             course_id=db_course.id,
             lecture_id=lecture.id,
             master_playlist_filename=video_processing.master_playlist_name,
             expires_in_minutes=expires_in_minutes,
         )
 
-        if not signed_url:
+        if not result:
             raise HTTPException(
                 status_code=500, detail="署名付きURLの生成に失敗しました"
             )
 
         logger.info(
-            f"Signed streaming URL generated for course {db_course.id} lecture {lecture.id} "
-            f"by user {current_user.get('id')}"
+            f"HLS signing params generated for course {db_course.id} lecture {lecture.id} "
+            f"by user {current_user.user_key}"
         )
 
-        return SignedUrlResponse(
-            url=signed_url,
+        return HlsStreamResponse(
+            url=result["url"],
             expires_in_minutes=expires_in_minutes,
+            signing_query_string=result["signing_query_string"],
         )
 
     except HTTPException:
@@ -122,11 +122,21 @@ def get_thumbnail_url(
         db_course = resolve_key(db, Course, Course.course_key, course_key)
         lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
+        # 処理済み動画の確認
+        video_processing = get_latest_by_lecture_id(db, lecture.id)
+        if not video_processing:
+            raise HTTPException(status_code=404, detail="処理済み動画が見つかりません")
+
+        if not video_processing.thumbnail_name:
+            raise HTTPException(
+                status_code=400, detail="サムネイル情報が利用できません"
+            )
+
         # 24時間有効のサムネイルURL
         signed_url = cloudfront_service.generate_thumbnail_url(
             course_id=db_course.id,
             lecture_id=lecture.id,
-            thumbnail_filename="thumbnail.jpg",
+            thumbnail_filename=video_processing.thumbnail_name,
             expires_in_minutes=1440,  # 24時間
         )
 
@@ -137,7 +147,7 @@ def get_thumbnail_url(
 
         logger.info(
             f"Signed thumbnail URL generated for course {db_course.id} lecture {lecture.id} "
-            f"by user {current_user.get('id')}"
+            f"by user {current_user.user_key}"
         )
 
         return SignedUrlResponse(url=signed_url, expires_in_minutes=1440)

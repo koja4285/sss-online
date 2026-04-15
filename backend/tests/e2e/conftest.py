@@ -35,9 +35,14 @@ import models  # noqa: F401
 #          before pytest runs, so os.environ has the right value.
 # ---------------------------------------------------------------------------
 _backend_dir = Path(__file__).resolve().parent.parent.parent
-_env_values = dotenv_values(_backend_dir / ".env")
+_env_test = _backend_dir / ".env.test"
+_env_values = dotenv_values(_env_test) if _env_test.exists() else {}
 _DATABASE_URL = _env_values.get("DATABASE_URL") or os.environ.get("DATABASE_URL")
 
+if not _DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL not found. Create backend/.env.test with a test database URL."
+    )
 
 # ---------------------------------------------------------------------------
 # Deterministic UUIDs used across fixtures and tests
@@ -365,7 +370,7 @@ def seed_vp_completed(db_session: Session, seed_lecture_with_video: Lecture):
                 "thumbnail_url": "s3://test-bucket/thumbnails/course_1/lecture_10/thumb.jpg",
             }
         ),
-        thumbnail_url="s3://test-bucket/thumbnails/course_1/lecture_10/thumb.jpg",
+        thumbnail_name="thumb.jpg",
     )
     db_session.add(vp)
     db_session.flush()

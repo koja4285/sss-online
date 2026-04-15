@@ -23,5 +23,10 @@ export const endpoints = {
     studentLectures: "/student/lectures",
     studentLectureDetail: (key: string) => `/student/lectures/${key}`,
     studentCourses: "/student/courses",
+    // Video Streaming endpoints
+    streamUrl: (courseKey: string, lectureKey: string) =>
+        `/api/v1/courses/${courseKey}/lectures/${lectureKey}/stream`,
+    thumbnailUrl: (courseKey: string, lectureKey: string) =>
+        `/api/v1/courses/${courseKey}/lectures/${lectureKey}/thumbnail`,
     // 他APIもここに追加
 };

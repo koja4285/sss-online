@@ -15,9 +15,6 @@ from models.video_processing import (
 )
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
-from services.mediaconvert_service import mediaconvert_service
-from db import SessionLocal
-from models.lecture import Lecture
 
 
 def create_video_processing(
@@ -141,7 +138,9 @@ def update_video_processing_outputs(
     if processing:
         processing.output_urls = json.dumps(output_urls)
         if thumbnail_url:
-            processing.thumbnail_url = thumbnail_url
+            # e.g., s3://bucket/path/thumb.0000000.jpg → thumb.0000000.jpg
+            thumbnail_name = thumbnail_url.split("/")[-1]
+            processing.thumbnail_name = thumbnail_name
 
         # Extract master playlist name from HLS master URL
         hls_master_url = output_urls.get("hls_master_url", "")
@@ -167,63 +166,6 @@ def delete_video_processing(db: Session, processing_id: int) -> bool:
         db.commit()
         return True
     return False
-
-
-def start_video_processing_for_lecture(lecture_id: int, s3_key: str):
-    """
-    レクチャー作成後にHLS変換を自動的に開始するバックグラウンドタスク
-
-    Args:
-        lecture_id: レクチャーID
-        s3_key: S3のキー（動画ファイルパス）
-    """
-    logger = logging.getLogger(__name__)
-    db = SessionLocal()
-    try:
-        lecture = db.query(Lecture).filter(Lecture.id == lecture_id).first()
-        if not lecture:
-            logger.error(f"Lecture {lecture_id} not found")
-            return
-
-        # 既存の処理中ジョブをチェック
-        existing_processing = get_video_processing_by_lecture(db, lecture_id)
-        if existing_processing and existing_processing.status in [
-            ProcessingStatus.PENDING,
-            ProcessingStatus.PROCESSING,
-        ]:
-            logger.warning(
-                f"Lecture {lecture_id} already has a processing job in progress. Skipping auto-start."
-            )
-            return
-
-        # HLS変換済みファイルが既に存在する場合はスキップ
-        if mediaconvert_service.check_hls_output_exists(lecture.course_id, lecture_id):
-            logger.info(
-                f"HLS output already exists for lecture {lecture_id}. Skipping conversion."
-            )
-            return
-
-        # VideoProcessingレコードを作成
-        processing_create = VideoProcessingCreate(
-            lecture_id=lecture_id, status=ProcessingStatus.PENDING
-        )
-        db_processing = create_video_processing(db, processing_create)
-
-        logger.info(
-            f"Created video processing record {db_processing.id} for lecture {lecture_id}"
-        )
-
-        # MediaConvertジョブを開始
-        mediaconvert_service._start_mediaconvert_job(
-            db_processing.id, s3_key, lecture.id, lecture.course_id
-        )
-
-    except Exception as e:
-        logger.error(
-            f"Failed to auto-start video processing for lecture {lecture_id}: {e}"
-        )
-    finally:
-        db.close()
 
 
 def get_pending_processing_count(db: Session) -> int:
@@ -257,10 +199,7 @@ def get_latest_by_lecture_id(db: Session, lecture_id: int) -> Optional[VideoProc
     """Get the latest completed video processing record for a lecture."""
     return (
         db.query(VideoProcessing)
-        .filter(
-            VideoProcessing.lecture_id == lecture_id,
-            VideoProcessing.status == ProcessingStatus.COMPLETED,
-        )
+        .filter(VideoProcessing.lecture_id == lecture_id)
         .order_by(desc(VideoProcessing.updated_date))
         .first()
     )

@@ -33,4 +33,9 @@ async def login(
         expires_delta=timedelta(minutes=30),
     )
 
-    return {"accessToken": access_token, "tokenType": "bearer"}
+    return {
+        "access_token": access_token,  # Swagger reads this (OAuth2 spec)
+        "token_type": "bearer",  # Swagger reads this (OAuth2 spec)
+        "accessToken": access_token,  # Frontend reads this
+        "tokenType": "bearer",  # Frontend reads this
+    }

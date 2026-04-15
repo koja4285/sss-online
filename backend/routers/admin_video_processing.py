@@ -16,7 +16,6 @@ from models.lecture import Lecture
 from models.video_processing import (
     ProcessingStatus,
     VideoProcessing,
-    VideoProcessingCreate,
     VideoProcessingDetailResponse,
     VideoProcessingResponse,
 )
@@ -43,7 +42,7 @@ def _build_processing_response(
         status=processing.status,
         job_id=processing.job_id,
         output_urls=processing.output_urls,
-        thumbnail_url=processing.thumbnail_url,
+        thumbnail_name=processing.thumbnail_name,
         error_message=processing.error_message,
         created_date=processing.created_date,
         updated_date=processing.updated_date,
@@ -69,40 +68,12 @@ def start_video_processing(
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
     # Check if lecture has a video file
-    url_value = lecture.url
-    if url_value is None or url_value == "":
+    if not lecture.url:
         raise HTTPException(
             status_code=400, detail="講義に動画ファイルが設定されていません"
         )
 
-    # Check if there's already a processing job
-    existing_processing = video_processing_crud.get_video_processing_by_lecture(
-        db, lecture.id
-    )
-    if existing_processing and existing_processing.status in [
-        ProcessingStatus.PENDING,
-        ProcessingStatus.PROCESSING,
-    ]:
-        raise HTTPException(
-            status_code=400,
-            detail=f"この講義は既に処理中です（ステータス: {existing_processing.status}）",
-        )
-
-    # Create video processing record
-    processing_create = VideoProcessingCreate(
-        lecture_id=lecture.id, status=ProcessingStatus.PENDING
-    )
-    db_processing = video_processing_crud.create_video_processing(db, processing_create)
-
-    # Start MediaConvert job in background
-    background_tasks.add_task(
-        mediaconvert_service._start_mediaconvert_job,
-        db_processing.id,
-        url_value,
-        lecture.id,
-        lecture.course_id,
-    )
-
+    db_processing = mediaconvert_service.start_processing(db, lecture, background_tasks)
     return _build_processing_response(db, db_processing)
 
 
@@ -176,55 +147,31 @@ def get_video_processing_status(
             pass
 
     # Query MediaConvert for current status if processing
-    if processing.job_id is not None and processing.status in [
-        ProcessingStatus.PROCESSING,
-        ProcessingStatus.PENDING,
-        ProcessingStatus.COMPLETED,
-    ]:
-        try:
-            job_status = mediaconvert_service.get_job_status(processing.job_id)
-            response_data["progress"] = job_status.get("progress", 0)
+    job_update = mediaconvert_service.sync_job_status(db, processing)
+    if job_update:
+        response_data["progress"] = job_update.get(
+            "progress", response_data["progress"]
+        )
+        if "status" in job_update:
+            response_data["status"] = job_update["status"]
+        if "error_message" in job_update:
+            response_data["error_message"] = job_update["error_message"]
+        if "outputs" in job_update:
+            outputs = job_update["outputs"]
+            hls_s3_uri = outputs.get("hls_master_url")
+            thumb_s3_uri = outputs.get("thumbnail_url")
 
-            # Update database if status changed
-            if job_status["status"] == "COMPLETE":
-                outputs = job_status.get("outputs", {})
-                video_processing_crud.update_video_processing_outputs(
-                    db,
-                    processing.id,
-                    outputs,
-                    outputs.get("thumbnail_url"),
+            if hls_s3_uri and hls_s3_uri.startswith("s3://"):
+                s3_key = "/".join(hls_s3_uri.replace("s3://", "").split("/")[1:])
+                response_data["hls_url"] = s3_service.generate_presigned_url(
+                    s3_key, expiration=3600
                 )
-                response_data["status"] = ProcessingStatus.COMPLETED
-                response_data["progress"] = 100
 
-                # Generate presigned URLs
-                hls_s3_uri = outputs.get("hls_master_url")
-                thumb_s3_uri = outputs.get("thumbnail_url")
-
-                if hls_s3_uri and hls_s3_uri.startswith("s3://"):
-                    s3_key = "/".join(hls_s3_uri.replace("s3://", "").split("/")[1:])
-                    response_data["hls_url"] = s3_service.generate_presigned_url(
-                        s3_key, expiration=3600
-                    )
-
-                if thumb_s3_uri and thumb_s3_uri.startswith("s3://"):
-                    s3_key = "/".join(thumb_s3_uri.replace("s3://", "").split("/")[1:])
-                    response_data["thumbnail_url"] = s3_service.generate_presigned_url(
-                        s3_key, expiration=3600
-                    )
-
-            elif job_status["status"] == "ERROR":
-                video_processing_crud.update_video_processing_status(
-                    db,
-                    processing.id,
-                    ProcessingStatus.FAILED,
-                    error_message=job_status.get("error_message"),
+            if thumb_s3_uri and thumb_s3_uri.startswith("s3://"):
+                s3_key = "/".join(thumb_s3_uri.replace("s3://", "").split("/")[1:])
+                response_data["thumbnail_url"] = s3_service.generate_presigned_url(
+                    s3_key, expiration=3600
                 )
-                response_data["status"] = ProcessingStatus.FAILED
-                response_data["error_message"] = job_status.get("error_message")
-
-        except Exception as e:
-            logger.error(f"Failed to get MediaConvert job status: {e}")
 
     return response_data
 
@@ -280,32 +227,16 @@ def retry_failed_processing(
         db, VideoProcessing, VideoProcessing.video_processing_key, video_processing_key
     )
 
-    if str(processing.status.value) != ProcessingStatus.FAILED.value:
-        raise HTTPException(status_code=400, detail="失敗した処理のみリトライできます")
-
     # Get lecture
     lecture = db.query(Lecture).filter(Lecture.id == processing.lecture_id).first()
-    url_value = lecture.url if lecture else None
-    if not lecture or url_value is None or url_value == "":
+    if not lecture or not lecture.url:
         raise HTTPException(
             status_code=400, detail="講義または動画ファイルが見つかりません"
         )
 
-    # Reset status to pending
-    video_processing_crud.update_video_processing_status(
-        db, processing.id, ProcessingStatus.PENDING, error_message=None
+    processing = mediaconvert_service.retry_processing(
+        db, processing, lecture, background_tasks
     )
-
-    # Start job in background
-    background_tasks.add_task(
-        mediaconvert_service._start_mediaconvert_job,
-        processing.id,
-        url_value,
-        lecture.id,
-        lecture.course_id,
-    )
-
-    db.refresh(processing)
     return _build_processing_response(db, processing)
 
 

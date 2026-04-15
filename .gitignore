@@ -12,6 +12,7 @@ mysql-data/
 
 # Environment-specific files
 .env
+.env.test
 .env.local
 .env.production
 
