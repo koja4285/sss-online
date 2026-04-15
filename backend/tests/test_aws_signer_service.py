@@ -8,6 +8,8 @@ CloudFrontSigner is mocked to avoid needing real RSA keys.
 from unittest.mock import ANY, Mock, mock_open, patch
 
 import pytest
+import json
+
 from services.cloudfront_service import CloudFrontService
 
 
@@ -190,3 +192,115 @@ class TestCloudFrontService:
             service = CloudFrontService()
             assert service._private_key_pem is None
             assert service._signer is None
+
+    # --- generate_hls_signing_params ---
+
+    def test_generate_hls_signing_params_without_signer_returns_none(
+        self, cloudfront_service: CloudFrontService
+    ):
+        """Test that signing params generation returns None when signer is not initialized"""
+        result = cloudfront_service.generate_hls_signing_params(
+            course_id=1,
+            lecture_id=1,
+            master_playlist_filename="master.m3u8",
+        )
+        assert result is None
+
+    def test_generate_hls_signing_params_without_domain_returns_none(
+        self, cloudfront_service: CloudFrontService
+    ):
+        """Test that signing params generation returns None when domain is not configured"""
+        cloudfront_service.cloudfront_domain = None
+        cloudfront_service._signer = Mock()
+
+        result = cloudfront_service.generate_hls_signing_params(
+            course_id=1,
+            lecture_id=1,
+            master_playlist_filename="master.m3u8",
+        )
+        assert result is None
+
+    def test_generate_hls_signing_params_returns_dict_with_expected_keys(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that the result contains url and signing_query_string"""
+        result = cloudfront_service_with_signer.generate_hls_signing_params(
+            course_id=1,
+            lecture_id=2,
+            master_playlist_filename="master.m3u8",
+        )
+
+        assert result is not None
+        assert "url" in result
+        assert "signing_query_string" in result
+
+    def test_generate_hls_signing_params_url_points_to_master_playlist(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that the returned url is the unsigned master playlist URL (no query params)"""
+        result = cloudfront_service_with_signer.generate_hls_signing_params(
+            course_id=3,
+            lecture_id=7,
+            master_playlist_filename="video.m3u8",
+        )
+
+        assert result is not None
+        expected_url = (
+            f"https://{cloudfront_service_with_signer.cloudfront_domain}"
+            "/processed/course_3/lecture_7/hls/video.m3u8"
+        )
+        assert result["url"] == expected_url
+        assert "?" not in result["url"]
+
+    def test_generate_hls_signing_params_signing_query_string_is_extracted(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that signing_query_string contains only the query portion (no URL prefix)"""
+        result = cloudfront_service_with_signer.generate_hls_signing_params(
+            course_id=1,
+            lecture_id=1,
+            master_playlist_filename="master.m3u8",
+        )
+
+        assert result is not None
+        qs = result["signing_query_string"]
+        assert "https://" not in qs
+        assert "Policy=" in qs
+        assert "Signature=" in qs
+        assert f"Key-Pair-Id={cloudfront_service_with_signer.key_pair_id}" in qs
+
+    def test_generate_hls_signing_params_uses_custom_policy_with_wildcard(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that generate_presigned_url is called with a wildcard custom policy, not date_less_than"""
+        cloudfront_service_with_signer.generate_hls_signing_params(
+            course_id=2,
+            lecture_id=5,
+            master_playlist_filename="master.m3u8",
+        )
+
+        call_kwargs = (
+            cloudfront_service_with_signer._signer.generate_presigned_url.call_args[1]
+        )
+        assert "policy" in call_kwargs
+        assert "date_less_than" not in call_kwargs
+
+        policy = json.loads(call_kwargs["policy"])
+        resource = policy["Statement"][0]["Resource"]
+        assert resource.endswith("/course_2/lecture_5/*")
+        assert "DateLessThan" in policy["Statement"][0]["Condition"]
+
+    def test_generate_hls_signing_params_error_handling_returns_none(
+        self, cloudfront_service_with_signer: CloudFrontService
+    ):
+        """Test that exceptions during signing return None"""
+        cloudfront_service_with_signer._signer.generate_presigned_url.side_effect = (
+            Exception("Signing failed")
+        )
+
+        result = cloudfront_service_with_signer.generate_hls_signing_params(
+            course_id=1,
+            lecture_id=1,
+            master_playlist_filename="master.m3u8",
+        )
+        assert result is None

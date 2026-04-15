@@ -4,6 +4,8 @@ Handles HLS conversion, multiple quality outputs, and thumbnail generation.
 """
 
 import logging
+import os
+
 from typing import Any, Dict, List, Optional
 
 import boto3
@@ -71,8 +73,6 @@ class MediaConvertService:
         bucket = settings.s3_output_bucket or settings.aws_s3_bucket_name
         # Derive expected master playlist name from input filename
         # MediaConvert: uploads/my_video.mp4 → my_video.m3u8
-        import os
-
         base_name = os.path.splitext(os.path.basename(video_s3_key))[0]
         master_key = f"{settings.s3_output_prefix}/course_{course_id}/lecture_{lecture_id}/hls/{base_name}.m3u8"
 

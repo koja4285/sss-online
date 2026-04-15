@@ -7,6 +7,7 @@ after the test, so tests never see each other's data.
 """
 
 import os
+import json
 from pathlib import Path
 from typing import Generator, List
 from unittest.mock import Mock
@@ -356,7 +357,6 @@ def seed_lecture_no_video(db_session: Session, seed_course: Course) -> Lecture:
 @pytest.fixture()
 def seed_vp_completed(db_session: Session, seed_lecture_with_video: Lecture):
     """Insert a COMPLETED VideoProcessing record."""
-    import json
     from models.video_processing import VideoProcessing, ProcessingStatus
 
     vp = VideoProcessing(
