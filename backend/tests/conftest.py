@@ -27,6 +27,9 @@ os.environ.setdefault("SUPPORTED_VIDEO_EXTENSIONS", "mp4")
 os.environ.setdefault("MAX_UPLOAD_FILE_SIZE_GB", "1")
 os.environ.setdefault("MULTIPART_MIN_PART_SIZE_MB", "5")
 os.environ.setdefault("MULTIPART_MAX_PARTS", "1000")
+os.environ.setdefault("SUPPORTED_DOCUMENT_EXTENSIONS", "pdf")
+os.environ.setdefault("S3_DOCUMENT_PREFIX", "documents")
+os.environ.setdefault("MAX_DOCUMENT_FILE_SIZE_MB", "10")
 
 from auth.auth import get_current_user, oauth2_scheme
 from main import app

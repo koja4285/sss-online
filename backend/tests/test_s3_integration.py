@@ -3,8 +3,8 @@ End-to-end integration tests with real S3 (requires AWS credentials)
 These tests are optional and should only run when AWS credentials are available
 """
 
-import os
-from typing import Any, Tuple
+from re import S
+from typing import Any, Generator, Tuple
 
 import boto3
 import pytest
@@ -17,7 +17,7 @@ class TestS3Integration:
     """Integration tests with real S3 (mocked)"""
 
     @pytest.fixture
-    def s3_integration_setup(self) -> Tuple[S3Service, Any, str]:
+    def s3_integration_setup(self) -> Generator[S3Service, Any, str]:
         """Set up S3 integration test environment"""
         with mock_aws():
             # Create S3 client and bucket
@@ -38,7 +38,6 @@ class TestS3Integration:
                             "aws_access_key_id": "test-key",
                             "aws_secret_access_key": "test-secret",
                             "s3_video_prefix": "videos",
-                            "supported_video_extensions": "mp4",
                         },
                     )(),
                 )
@@ -55,10 +54,11 @@ class TestS3Integration:
         service, s3_client, bucket_name = s3_integration_setup
 
         # Test upload
-        result = await service.upload_video(
+        result = await service.upload_file(
             file_content=b"test video content",
             original_filename="lecture_intro.mp4",
             course_id=1,
+            prefix="videos",
         )
 
         assert result["success"] is True
@@ -74,7 +74,7 @@ class TestS3Integration:
         assert bucket_name in presigned_url
 
         # Test metadata retrieval
-        metadata = service.get_video_metadata(s3_key)
+        metadata = service.get_file_metadata(s3_key)
         assert metadata is not None
         assert metadata["content_length"] == len(b"test video content")
 
@@ -83,7 +83,7 @@ class TestS3Integration:
         assert "lecture_intro" in display_name
 
         # Test deletion
-        delete_result = service.delete_video(s3_key)
+        delete_result = service.delete_file(s3_key)
         assert delete_result is True
 
         # Verify file is deleted
@@ -93,21 +93,23 @@ class TestS3Integration:
             s3_client.head_object(Bucket=bucket_name, Key=s3_key)
         assert exc_info.value.response["Error"]["Code"] == "404"
 
-    def test_deterministic_key_generation(self, s3_integration_setup):
+    def test_deterministic_key_generation(
+        self, s3_integration_setup: Generator[S3Service, Any, str]
+    ):
         """Test that same inputs always produce the same S3 key"""
         service, s3_client, bucket_name = s3_integration_setup
 
         # Generate keys with same original name and course
-        key1 = service.generate_s3_key("test.mp4", 1)
-        key2 = service.generate_s3_key("test.mp4", 1)
-        key3 = service.generate_s3_key("test.mp4", 1)
+        key1 = service.generate_s3_key("test.mp4", 1, "videos")
+        key2 = service.generate_s3_key("test.mp4", 1, "videos")
+        key3 = service.generate_s3_key("test.mp4", 1, "videos")
 
         # All should be identical (deterministic)
         assert key1 == key2
         assert key2 == key3
 
         # Different course should produce different key
-        key_other = service.generate_s3_key("test.mp4", 2)
+        key_other = service.generate_s3_key("test.mp4", 2, "videos")
         assert key1 != key_other
 
     def test_display_filename_extraction(self, s3_integration_setup):
@@ -135,10 +137,11 @@ class TestS3Integration:
         # Create larger content (1MB)
         large_content = b"x" * (1024 * 1024)
 
-        result = await service.upload_video(
+        result = await service.upload_file(
             file_content=large_content,
             original_filename="large_lecture.mp4",
             course_id=1,
+            prefix="videos",
         )
 
         assert result["success"] is True

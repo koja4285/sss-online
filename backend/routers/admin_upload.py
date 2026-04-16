@@ -36,6 +36,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/admin/upload", tags=["Admin Upload"])
 
 
+def validate_extension(filename: str, allowed_extensions_csv: str) -> str:
+    """ファイル拡張子を検証し、拡張子を返す。未対応の場合はHTTPExceptionを発生させる"""
+    supported = [ext.strip().lower() for ext in allowed_extensions_csv.split(",")]
+    if "." not in filename:
+        raise HTTPException(status_code=400, detail="ファイル拡張子がありません")
+    file_ext = filename.rsplit(".", 1)[-1].lower()
+    if file_ext not in supported:
+        raise HTTPException(
+            status_code=400,
+            detail=f"サポートされていないファイル形式です: .{file_ext}",
+        )
+    return file_ext
+
+
 @router.post("/")
 async def upload_file(
     file: UploadFile = File(...), current_user: dict = Depends(require_admin)
@@ -95,6 +109,9 @@ async def upload_video(
         if not file.content_type or not file.content_type.startswith("video/"):
             raise HTTPException(status_code=400, detail="File must be a video")
 
+        # Validate file extension
+        validate_extension(file.filename, settings.supported_video_extensions)
+
         # Check file size (limit to 500MB)
         file_content = await file.read()
         if len(file_content) > 500 * 1024 * 1024:  # 500MB
@@ -103,10 +120,11 @@ async def upload_video(
             )
 
         # Upload to S3
-        result = await s3_service.upload_video(
+        result = await s3_service.upload_file(
             file_content=file_content,
             original_filename=file.filename,
             course_id=db_course.id,
+            prefix=settings.s3_video_prefix,
         )
 
         if not result["success"]:
@@ -165,7 +183,7 @@ async def get_video_url(
 async def delete_video(s3_key: str, current_user: dict = Depends(require_admin)):
     """Delete video from S3"""
     try:
-        success = s3_service.delete_video(s3_key)
+        success = s3_service.delete_file(s3_key)
 
         if not success:
             raise HTTPException(
@@ -205,7 +223,7 @@ async def list_videos(
         if "Contents" in response:
             for obj in response["Contents"]:
                 s3_key = obj["Key"]
-                metadata = s3_service.get_video_metadata(s3_key)
+                metadata = s3_service.get_file_metadata(s3_key)
 
                 videos.append(
                     {
@@ -256,18 +274,7 @@ async def init_multipart_upload(
             )
 
         # ファイル拡張子の検証（SUPPORTED_VIDEO_EXTENSIONSを参照）
-        supported_extensions = [
-            ext.strip().lower()
-            for ext in settings.supported_video_extensions.split(",")
-        ]
-        if "." not in request.filename:
-            raise HTTPException(status_code=400, detail="ファイル拡張子がありません")
-        file_ext = request.filename.rsplit(".", 1)[-1].lower()
-        if file_ext not in supported_extensions:
-            raise HTTPException(
-                status_code=400,
-                detail=f"サポートされていない動画形式です: .{file_ext}",
-            )
+        validate_extension(request.filename, settings.supported_video_extensions)
 
         # Content-Typeをファイル名から推定
         content_type, _ = mimetypes.guess_type(request.filename)
@@ -275,10 +282,12 @@ async def init_multipart_upload(
             content_type = "application/octet-stream"
 
         # S3キーの生成 (講義ID不要—コース単位で保存)
-        key = s3_service.generate_s3_key(request.filename, db_course.id)
+        key = s3_service.generate_s3_key(
+            request.filename, db_course.id, settings.s3_video_prefix
+        )
 
         # 重複チェック: 同名ファイルが存在する場合はアップロードをスキップ
-        if s3_service.check_video_exists(key):
+        if s3_service.check_file_exists(key):
             logger.info(f"File already exists in S3: {key}")
             return MultipartUploadInitResponse(
                 upload_id="",
@@ -392,8 +401,8 @@ async def complete_multipart_upload(
             parts=[p.model_dump() for p in request.parts],
         )
 
-        # 動画のメタデータを取得
-        metadata = s3_service.get_video_metadata(request.s3_key)
+        # ファイルのメタデータを取得
+        metadata = s3_service.get_file_metadata(request.s3_key)
         file_size = metadata.get("content_length", 0) if metadata else 0
 
         logger.info(
@@ -475,4 +484,69 @@ async def list_multipart_uploads(current_user: dict = Depends(require_admin)):
         raise HTTPException(
             status_code=500,
             detail=f"マルチパートアップロード一覧の取得に失敗しました: {str(e)}",
+        )
+
+
+# ============================================================
+# ドキュメントアップロードエンドポイント
+# ============================================================
+
+
+@router.post("/document")
+async def upload_document(
+    file: UploadFile = File(...),
+    course_key: str = Form(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_admin),
+):
+    """ドキュメントファイルをS3にアップロードする"""
+    try:
+        # Resolve course key to internal ID
+        db_course = resolve_key(db, Course, Course.course_key, course_key)
+
+        # Validate filename
+        if not file.filename:
+            raise HTTPException(status_code=400, detail="ファイル名は必須です")
+
+        # Validate file extension
+        validate_extension(file.filename, settings.supported_document_extensions)
+
+        # Check file size
+        file_content = await file.read()
+        max_size = settings.max_document_file_size_mb * 1024 * 1024
+        if len(file_content) > max_size:
+            raise HTTPException(
+                status_code=400,
+                detail=f"ファイルサイズが大きすぎます。最大{settings.max_document_file_size_mb}MBまでです",
+            )
+
+        # Upload to S3
+        result = await s3_service.upload_file(
+            file_content=file_content,
+            original_filename=file.filename,
+            course_id=db_course.id,
+            prefix=settings.s3_document_prefix,
+        )
+
+        if not result["success"]:
+            raise HTTPException(status_code=500, detail=result["error"])
+
+        return JSONResponse(
+            content={
+                "success": True,
+                "filename": file.filename,
+                "s3_key": result["s3_key"],
+                "s3_url": result["s3_url"],
+                "file_size": result["file_size"],
+                "display_filename": result["display_filename"],
+                "message": "ドキュメントのアップロードが完了しました",
+            }
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error during document upload: {e}")
+        raise HTTPException(
+            status_code=500, detail="ドキュメントアップロード中にエラーが発生しました"
         )

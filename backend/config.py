@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     s3_video_prefix: str = "videos"
     supported_video_extensions: str  # カンマ区切りで対応拡張子を指定
 
+    # Document upload settings
+    supported_document_extensions: str  # カンマ区切りで対応拡張子を指定 (例: pdf,docx,pptx,xlsx)
+    s3_document_prefix: str  # S3のドキュメント保存先プレフィックス (例: documents)
+    max_document_file_size_mb: int  # ドキュメントの最大ファイルサイズ (MB)
+
     # Upload limits
     max_upload_file_size_gb: int  # マルチパートアップロードの最大ファイルサイズ (GB)
 

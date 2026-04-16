@@ -39,16 +39,16 @@ def mock_s3():
         m.video_prefix = "videos"
         m.bucket_name = "test-bucket"
         m.generate_presigned_url.return_value = "https://presigned-url.example.com"
-        m.delete_video.return_value = True
+        m.delete_file.return_value = True
         m.get_display_filename.return_value = "test_video.mp4"
         m.generate_s3_key.return_value = "videos/course_1/test.mp4"
-        m.check_video_exists.return_value = False
-        m.get_video_metadata.return_value = {
+        m.check_file_exists.return_value = False
+        m.get_file_metadata.return_value = {
             "content_length": 1024,
             "content_type": "video/mp4",
             "metadata": {},
         }
-        m.upload_video = AsyncMock(
+        m.upload_file = AsyncMock(
             return_value={
                 "success": True,
                 "s3_key": "videos/course_1/test.mp4",
@@ -167,7 +167,7 @@ class TestVideoUpload:
         assert data["success"] is True
         assert data["s3_key"] == "videos/course_1/test.mp4"
         assert data["filename"] == "clip.mp4"
-        mock_s3.upload_video.assert_called_once()
+        mock_s3.upload_file.assert_called_once()
 
     def test_upload_invalid_course_key(
         self, test_client: TestClient, seed_admin_user: User, mock_s3: Mock
@@ -235,7 +235,7 @@ class TestVideoUpload:
         seed_course_with_lectures: Course,
         mock_s3: Mock,
     ) -> None:
-        mock_s3.upload_video = AsyncMock(
+        mock_s3.upload_file = AsyncMock(
             return_value={"success": False, "error": "S3 upload failed"}
         )
         resp = test_client.post(
@@ -287,7 +287,7 @@ class TestDeleteVideo:
     def test_delete_video_not_found(
         self, test_client: TestClient, seed_admin_user: User, mock_s3: Mock
     ) -> None:
-        mock_s3.delete_video.return_value = False
+        mock_s3.delete_file.return_value = False
         resp = test_client.delete(f"{BASE_URL}/video/videos/missing.mp4")
         assert resp.status_code == 404
 
@@ -350,6 +350,86 @@ class TestListVideos:
 
 
 # ===================================================================
+# POST /admin/upload/document
+# ===================================================================
+
+
+class TestDocumentUpload:
+    def test_upload_document_success(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course_with_lectures: Course,
+        mock_s3: Mock,
+    ) -> None:
+        mock_s3.upload_file = AsyncMock(
+            return_value={
+                "success": True,
+                "s3_key": "documents/course_1/report.pdf",
+                "s3_url": "https://test-bucket.s3.amazonaws.com/documents/course_1/report.pdf",
+                "file_size": 2048,
+                "display_filename": "report.pdf",
+            }
+        )
+        resp = test_client.post(
+            f"{BASE_URL}/document",
+            files={"file": ("report.pdf", b"fake-pdf-bytes", "application/pdf")},
+            data={"course_key": SEED_COURSE_WITH_LECTURES_KEY},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["success"] is True
+        assert data["s3_key"] == "documents/course_1/report.pdf"
+        assert data["filename"] == "report.pdf"
+        mock_s3.upload_file.assert_called_once()
+
+    def test_upload_document_invalid_extension(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course_with_lectures: Course,
+        mock_s3: Mock,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/document",
+            files={"file": ("malware.exe", b"data", "application/octet-stream")},
+            data={"course_key": SEED_COURSE_WITH_LECTURES_KEY},
+        )
+        assert resp.status_code == 400
+        assert "サポートされていないファイル形式" in resp.json()["detail"]
+
+    def test_upload_document_nonexistent_course(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        mock_s3: Mock,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/document",
+            files={"file": ("report.pdf", b"data", "application/pdf")},
+            data={"course_key": "00000000-0000-4000-b000-999999999999"},
+        )
+        assert resp.status_code == 404
+
+    def test_upload_document_s3_failure(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course_with_lectures: Course,
+        mock_s3: Mock,
+    ) -> None:
+        mock_s3.upload_file = AsyncMock(
+            return_value={"success": False, "error": "S3 upload failed"}
+        )
+        resp = test_client.post(
+            f"{BASE_URL}/document",
+            files={"file": ("report.pdf", b"data", "application/pdf")},
+            data={"course_key": SEED_COURSE_WITH_LECTURES_KEY},
+        )
+        assert resp.status_code == 500
+
+
+# ===================================================================
 # POST /admin/upload/multipart/init
 # ===================================================================
 
@@ -387,7 +467,7 @@ class TestMultipartInit:
         mock_s3: Mock,
         mock_s3_multipart: Mock,
     ) -> None:
-        mock_s3.check_video_exists.return_value = True
+        mock_s3.check_file_exists.return_value = True
         resp = test_client.post(
             f"{BASE_URL}/multipart/init",
             json={

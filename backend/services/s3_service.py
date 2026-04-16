@@ -1,4 +1,5 @@
 import logging
+import mimetypes
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -20,10 +21,6 @@ class S3Service:
             )
             self.bucket_name = settings.aws_s3_bucket_name
             self.video_prefix = settings.s3_video_prefix
-            self.supported_extensions = [
-                ext.strip().lower()
-                for ext in settings.supported_video_extensions.split(",")
-            ]
         except NoCredentialsError:
             logger.error("AWS credentials not found")
             raise
@@ -31,30 +28,17 @@ class S3Service:
             logger.error(f"Error initializing S3 service: {e}")
             raise
 
-    def validate_file_extension(self, filename: str) -> str:
-        """ファイル拡張子を検証し、対応する拡張子を返す。未対応の場合はValueErrorを発生させる"""
-        if "." not in filename:
-            raise ValueError(
-                f"ファイル拡張子がありません: {filename} "
-                f"(対応形式: {', '.join('.' + ext for ext in self.supported_extensions)})"
-            )
+    def generate_s3_key(
+        self, original_filename: str, course_id: int, prefix: str
+    ) -> str:
+        """S3オブジェクトキーを生成する"""
+        if "." not in original_filename:
+            raise ValueError(f"ファイル拡張子がありません: {original_filename}")
 
-        file_extension = filename.rsplit(".", 1)[-1].lower()
-        if file_extension not in self.supported_extensions:
-            raise ValueError(
-                f"未対応のファイル形式です: .{file_extension} "
-                f"(対応形式: {', '.join('.' + ext for ext in self.supported_extensions)})"
-            )
-        return file_extension
-
-    def generate_s3_key(self, original_filename: str, course_id: int) -> str:
-        file_extension = self.validate_file_extension(original_filename)
+        file_extension = original_filename.rsplit(".", 1)[-1].lower()
 
         # Extract filename without extension
-        if "." in original_filename:
-            name_part = ".".join(original_filename.split(".")[:-1])
-        else:
-            name_part = original_filename
+        name_part = ".".join(original_filename.split(".")[:-1])
 
         # Clean the filename (remove special characters, spaces)
         clean_name = "".join(
@@ -62,9 +46,9 @@ class S3Service:
         ).rstrip()
         clean_name = clean_name.replace(" ", "_")
 
-        return f"{self.video_prefix}/course_{course_id}/{clean_name}.{file_extension}"
+        return f"{prefix}/course_{course_id}/{clean_name}.{file_extension}"
 
-    def check_video_exists(self, s3_key: str) -> bool:
+    def check_file_exists(self, s3_key: str) -> bool:
         """S3上に同名ファイルが存在するか確認する（重複アップロード防止用）"""
         try:
             self.s3_client.head_object(Bucket=self.bucket_name, Key=s3_key)
@@ -74,18 +58,19 @@ class S3Service:
                 return False
             raise
 
-    async def upload_video(
+    async def upload_file(
         self,
         file_content: bytes,
         original_filename: str,
         course_id: int,
+        prefix: str,
     ) -> Dict[str, Any]:
-        """Upload video file to S3"""
+        """Upload file to S3"""
         try:
-            s3_key = self.generate_s3_key(original_filename, course_id)
+            s3_key = self.generate_s3_key(original_filename, course_id, prefix)
 
             # 重複チェック
-            if self.check_video_exists(s3_key):
+            if self.check_file_exists(s3_key):
                 s3_url = f"https://{self.bucket_name}.s3.{settings.aws_region}.amazonaws.com/{s3_key}"
                 return {
                     "success": True,
@@ -97,12 +82,17 @@ class S3Service:
                     "already_exists": True,
                 }
 
+            # Content-Typeをファイル名から推定
+            content_type, _ = mimetypes.guess_type(original_filename)
+            if not content_type:
+                content_type = "application/octet-stream"
+
             # Upload file to S3
             self.s3_client.put_object(
                 Bucket=self.bucket_name,
                 Key=s3_key,
                 Body=file_content,
-                ContentType="video/mp4",  # You might want to detect this dynamically
+                ContentType=content_type,
                 Metadata={
                     "original_filename": original_filename,
                     "course_id": str(course_id),
@@ -125,9 +115,6 @@ class S3Service:
         except ClientError as e:
             logger.error(f"Error uploading to S3: {e}")
             return {"success": False, "error": f"S3 upload failed: {str(e)}"}
-        except ValueError as e:
-            logger.warning(f"Invalid file extension: {e}")
-            return {"success": False, "error": str(e)}
         except Exception as e:
             logger.error(f"Unexpected error during S3 upload: {e}")
             return {"success": False, "error": f"Upload failed: {str(e)}"}
@@ -147,8 +134,8 @@ class S3Service:
             logger.error(f"Error generating presigned URL: {e}")
             return None
 
-    def delete_video(self, s3_key: str) -> bool:
-        """Delete a video file from S3"""
+    def delete_file(self, s3_key: str) -> bool:
+        """S3上のファイルを削除する"""
         try:
             self.s3_client.delete_object(Bucket=self.bucket_name, Key=s3_key)
             return True
@@ -156,8 +143,8 @@ class S3Service:
             logger.error(f"Error deleting from S3: {e}")
             return False
 
-    def get_video_metadata(self, s3_key: str) -> Optional[Dict[str, Any]]:
-        """Get metadata for a video file"""
+    def get_file_metadata(self, s3_key: str) -> Optional[Dict[str, Any]]:
+        """ファイルのメタデータを取得する"""
         try:
             response = self.s3_client.head_object(Bucket=self.bucket_name, Key=s3_key)
             return {
