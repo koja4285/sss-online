@@ -2,7 +2,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router"
 import { useEffect, useState } from "react"
 import { toast } from "react-toastify"
 import { fetchUser, updateUser, deleteUser } from "../../../api/adminUserApi"
-import { Role, User, UserUpdate } from "../../../types/user"
+import { Role, User, AdminUserUpdate } from "../../../types/user"
 
 const gradeOptions = [
     { value: 1, label: '中学1年生' },
@@ -21,7 +21,7 @@ export default function AdminUserEdit() {
     const [saving, setSaving] = useState(false)
     const [showPassword, setShowPassword] = useState(false)
     const [userData, setUserData] = useState<User | null>(null)
-    const [form, setForm] = useState<UserUpdate & { username?: string; role?: number }>({
+    const [form, setForm] = useState<AdminUserUpdate & { username?: string; role?: number }>({
         realName: '',
         school: '',
         grade: 4,
@@ -61,7 +61,7 @@ export default function AdminUserEdit() {
 
         setSaving(true)
         try {
-            const payload: UserUpdate = {
+            const payload: AdminUserUpdate = {
                 realName: form.realName,
                 school: form.school,
                 grade: form.grade,

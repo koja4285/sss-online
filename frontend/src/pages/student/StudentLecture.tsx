@@ -5,7 +5,7 @@ import { Lecture, LectureKind } from "../../types/lectures";
 import { fetchStudentLecture } from "../../api/studentLectureApi";
 import { fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
-import LectureBottomNav from "../../components/student/lecture/LectureBottomNav";
+import StudentBottomNav from "../../components/student/StudentBottomNav";
 
 import VideoSection from "../../components/student/lecture/VideoSection";
 import PdfSection from "../../components/student/lecture/PdfSection";
@@ -192,7 +192,7 @@ export default function StudentLecture() {
             )}
 
             {/* Bottom Navigation (mobile only) */}
-            <LectureBottomNav />
+            <StudentBottomNav />
         </div>
     );
 }

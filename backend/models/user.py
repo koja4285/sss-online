@@ -90,3 +90,8 @@ class UserUpdate(UserBase):
     school: Optional[str] = None
     grade: Optional[int] = None
     password: Optional[str] = None
+
+
+class ProfileUpdate(CamelModel):
+    username: Optional[str] = None
+    password: Optional[str] = None

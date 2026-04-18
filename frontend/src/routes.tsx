@@ -22,6 +22,7 @@ import AdminLectures from './pages/admin/lectures/AdminLectures'
 import AdminLectureAdd from './pages/admin/lectures/AdminLectureAdd'
 import AdminLectureEdit from './pages/admin/lectures/AdminLectureEdit'
 import AdminLecturePreview from './pages/admin/lectures/AdminLecturePreview'
+import StudentProfile from './pages/student/StudentProfile'
 
 // Placeholder pages (Phase 2+)
 function PlaceholderPage({ title }: { title: string }) {
@@ -170,6 +171,12 @@ const studentLibraryRoute = new Route({
     component: () => <PlaceholderPage title="ライブラリ" />,
 })
 
+const studentProfileRoute = new Route({
+    getParentRoute: () => studentLayoutRoute,
+    path: '/profile',
+    component: StudentProfile,
+})
+
 // ─── Student Course Layout Route ───
 const studentCourseLayoutRoute = new Route({
     getParentRoute: () => rootRoute,
@@ -211,6 +218,7 @@ const routeTree = rootRoute.addChildren([
         studentDashboardRoute,
         studentCoursesRoute,
         studentLibraryRoute,
+        studentProfileRoute,
     ]),
     studentCourseLayoutRoute.addChildren([
         studentCourseIndexRoute,

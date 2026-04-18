@@ -26,6 +26,11 @@ export interface UserCreate {
 }
 
 export interface UserUpdate {
+    username?: string,
+    password?: string,
+}
+
+export interface AdminUserUpdate {
     realName?: string,
     school?: string,
     grade?: number,

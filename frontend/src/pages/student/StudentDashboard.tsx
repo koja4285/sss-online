@@ -4,6 +4,7 @@ import { fetchMe } from "../../api/userApi"
 import { fetchStudentCourses } from "../../api/studentCourseApi"
 import type { User } from "../../types/user"
 import type { Course } from "../../types/courses"
+import StudentBottomNav from "../../components/student/StudentBottomNav"
 
 export default function StudentDashboard() {
     const navigate = useNavigate()
@@ -32,7 +33,7 @@ export default function StudentDashboard() {
     const realName = user?.realName ?? ""
 
     return (
-        <div className="flex flex-col gap-12">
+        <div className="flex flex-col gap-12 pb-20 md:pb-0">
             {loading ? (
                 <div className="flex items-center justify-center py-24 text-outline">
                     <span className="material-symbols-outlined text-4xl animate-spin">progress_activity</span>
@@ -212,6 +213,7 @@ export default function StudentDashboard() {
                     </section>
                 </>
             )}
+            <StudentBottomNav />
         </div>
     )
 }

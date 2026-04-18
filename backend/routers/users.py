@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from db import get_db
-from models.user import User, UserResponse, UserUpdate
+from models.user import User, UserResponse, ProfileUpdate
 from auth.auth import get_current_user
 from auth.hash import hash_password
 from crud.key_utils import resolve_key
@@ -21,7 +21,7 @@ def read_my_user(
 # PUT /users/me - 自分の情報を更新
 @router.put("/me", response_model=UserResponse)
 def update_my_user(
-    user_update: UserUpdate,
+    user_update: ProfileUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):

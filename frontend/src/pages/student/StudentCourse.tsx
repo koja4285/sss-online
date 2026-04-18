@@ -4,6 +4,7 @@ import { fetchStudentCourses } from "../../api/studentCourseApi"
 import { fetchStudentLectures } from "../../api/studentLectureApi"
 import type { Course } from "../../types/courses"
 import type { Lecture, LectureKind } from "../../types/lectures"
+import StudentBottomNav from "../../components/student/StudentBottomNav"
 
 function lectureIcon(kind?: LectureKind) {
     switch (kind) {
@@ -177,30 +178,7 @@ export default function StudentCourse() {
             </main>
 
             {/* Bottom Nav Bar — mobile only */}
-            <nav className="fixed bottom-0 left-0 w-full z-50 bg-background/80 backdrop-blur-md flex justify-around items-center px-4 pt-2 pb-6 rounded-t-2xl shadow-[0_-8px_24px_rgba(25,27,34,0.06)] md:hidden">
-                <button
-                    className="flex flex-col items-center justify-center bg-primary-container/10 text-primary rounded-xl px-4 py-1 active:scale-90 transition-transform"
-                    onClick={() => navigate({ to: "/student/dashboard" })}
-                >
-                    <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>school</span>
-                    <span className="font-label text-[10px] font-medium uppercase tracking-wider mt-1">Learn</span>
-                </button>
-                <button className="flex flex-col items-center justify-center text-outline hover:text-primary active:scale-90 transition-transform">
-                    <span className="material-symbols-outlined">search</span>
-                    <span className="font-label text-[10px] font-medium uppercase tracking-wider mt-1">Search</span>
-                </button>
-                <button
-                    className="flex flex-col items-center justify-center text-outline hover:text-primary active:scale-90 transition-transform"
-                    onClick={() => navigate({ to: "/student/library" })}
-                >
-                    <span className="material-symbols-outlined">local_library</span>
-                    <span className="font-label text-[10px] font-medium uppercase tracking-wider mt-1">Library</span>
-                </button>
-                <button className="flex flex-col items-center justify-center text-outline hover:text-primary active:scale-90 transition-transform">
-                    <span className="material-symbols-outlined">person</span>
-                    <span className="font-label text-[10px] font-medium uppercase tracking-wider mt-1">Profile</span>
-                </button>
-            </nav>
+            <StudentBottomNav />
         </div>
     )
 }

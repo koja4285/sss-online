@@ -33,7 +33,9 @@ def create_user(
 ):
     db_user = User(
         username=user.username,
-        password=hash_password(user.password if user.password else settings.default_password),
+        password=hash_password(
+            user.password if user.password else settings.default_password
+        ),
         real_name=user.real_name,
         role=user.role,
         school=user.school,

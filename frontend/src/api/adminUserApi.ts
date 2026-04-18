@@ -1,4 +1,4 @@
-import { User, UserCreate, UserUpdate } from '../types/user'
+import { User, UserCreate, AdminUserUpdate } from '../types/user'
 import { apiClient } from './apiClient'
 import { endpoints } from './endpoints'
 
@@ -17,7 +17,7 @@ export const createUser = async (data: UserCreate): Promise<User> => {
     return response.data
 }
 
-export const updateUser = async (userKey: string, data: UserUpdate): Promise<User> => {
+export const updateUser = async (userKey: string, data: AdminUserUpdate): Promise<User> => {
     const response = await apiClient.put<User>(endpoints.adminUserDetail(userKey), data)
     return response.data
 }
