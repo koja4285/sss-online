@@ -65,6 +65,16 @@ class AbortMultipartRequest(CamelModel):
     upload_id: str
 
 
+class DocumentUploadResponse(CamelModel):
+    success: bool
+    filename: str
+    s3_key: str
+    s3_url: str
+    file_size: int
+    display_filename: str
+    message: str
+
+
 class MultipartUploadListResponse(CamelModel):
     success: bool
     uploads: List[Dict[str, Any]]

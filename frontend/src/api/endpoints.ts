@@ -17,6 +17,7 @@ export const endpoints = {
     adminMultipartComplete: "/admin/upload/multipart/complete",
     adminMultipartAbort: "/admin/upload/multipart/abort",
     adminMultipartList: "/admin/upload/multipart/list",
+    adminUploadDocument: "/admin/upload/document",
     // User endpoints
     usersMe: "/users/me",
     // Student endpoints
@@ -28,5 +29,7 @@ export const endpoints = {
         `/api/v1/courses/${courseKey}/lectures/${lectureKey}/stream`,
     thumbnailUrl: (courseKey: string, lectureKey: string) =>
         `/api/v1/courses/${courseKey}/lectures/${lectureKey}/thumbnail`,
+    documentUrl: (courseKey: string, lectureKey: string) =>
+        `/api/v1/courses/${courseKey}/lectures/${lectureKey}/document`,
     // 他APIもここに追加
 };

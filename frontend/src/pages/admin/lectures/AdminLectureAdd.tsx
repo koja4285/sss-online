@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { fetchCourse } from '../../../api/adminCourseApi'
 import { createLecture } from '../../../api/adminLectureApi'
-import { apiClient } from '../../../api/apiClient'
+import { uploadDocument } from '../../../api/adminUploadApi'
 import MultipartUploadProgress from '../../../components/MultipartUploadProgress'
 import { UploadProgress, uploadVideoMultipart } from '../../../services/multipartUpload'
 import { LectureKind } from '../../../types/lectures'
@@ -76,7 +76,7 @@ export default function AdminLectureAdd() {
         if (kind === LectureKind.Video) {
             await handleVideoUpload(file)
         } else {
-            await handleLegacyUpload(file)
+            await handleDocumentUpload(file)
         }
     }
 
@@ -117,31 +117,25 @@ export default function AdminLectureAdd() {
         }
     }
 
-    const handleLegacyUpload = async (file: File) => {
+    const handleDocumentUpload = async (file: File) => {
         setUploadState({ file, progress: 0, isUploading: true, isUploaded: false, error: null })
         setMultipartProgress(null)
-        const formData = new FormData()
-        formData.append('file', file)
 
         try {
-            const response = await apiClient.post('/admin/upload', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-                onUploadProgress: (progressEvent) => {
-                    const progress = progressEvent.total
-                        ? Math.round((progressEvent.loaded * 100) / progressEvent.total)
-                        : 0
-                    setUploadState(prev => ({ ...prev, progress }))
-                },
-            })
+            const result = await uploadDocument(
+                file,
+                courseKey,
+                (progress) => setUploadState(prev => ({ ...prev, progress })),
+            )
             setUploadState(prev => ({
                 ...prev,
                 isUploading: false,
                 isUploaded: true,
                 error: null,
-                s3Key: response.data.url,
-                displayFilename: response.data.filename,
+                s3Key: result.s3Key,
+                displayFilename: result.displayFilename,
             }))
-            toast.success('ファイルのアップロードが完了しました')
+            toast.success('ドキュメントのアップロードが完了しました')
         } catch {
             setUploadState(prev => ({ ...prev, isUploading: false, error: 'アップロードに失敗しました' }))
             toast.error('アップロードに失敗しました')

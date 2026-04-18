@@ -64,3 +64,15 @@ export interface AbortMultipartRequest {
     s3Key: string
     uploadId: string
 }
+
+// --- Document Upload ---
+
+export interface DocumentUploadResponse {
+    success: boolean
+    filename: string
+    s3Key: string
+    s3Url: string
+    fileSize: number
+    displayFilename: string
+    message: string
+}

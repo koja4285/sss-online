@@ -2,7 +2,8 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { fetchLecture, updateLecture, deleteLecture } from '../../../api/adminLectureApi'
-import { apiClient } from '../../../api/apiClient'
+import { fetchCourse } from '../../../api/adminCourseApi'
+import { uploadDocument } from '../../../api/adminUploadApi'
 import MultipartUploadProgress from '../../../components/MultipartUploadProgress'
 import { UploadProgress, uploadVideoMultipart } from '../../../services/multipartUpload'
 import { Lecture, LectureKind, LectureUpdate } from '../../../types/lectures'
@@ -59,8 +60,8 @@ export default function AdminLectureEdit() {
 
                 // Fetch course info
                 if (data.courseKey) {
-                    const courseRes = await apiClient.get<Course>(`/admin/courses/${data.courseKey}`)
-                    setCourse(courseRes.data)
+                    const courseData = await fetchCourse(data.courseKey)
+                    setCourse(courseData)
                 }
             } catch {
                 toast.error('講義情報の取得に失敗しました')
@@ -89,7 +90,7 @@ export default function AdminLectureEdit() {
         if (kind === LectureKind.Video) {
             await handleVideoUpload(file)
         } else {
-            await handleLegacyUpload(file)
+            await handleDocumentUpload(file)
         }
     }
 
@@ -131,31 +132,26 @@ export default function AdminLectureEdit() {
         }
     }
 
-    const handleLegacyUpload = async (file: File) => {
+    const handleDocumentUpload = async (file: File) => {
+        if (!lecture) return
         setUploadState({ file, progress: 0, isUploading: true, isUploaded: false, error: null })
         setMultipartProgress(null)
-        const formData = new FormData()
-        formData.append('file', file)
 
         try {
-            const response = await apiClient.post('/admin/upload', formData, {
-                headers: { 'Content-Type': 'multipart/form-data' },
-                onUploadProgress: (progressEvent) => {
-                    const progress = progressEvent.total
-                        ? Math.round((progressEvent.loaded * 100) / progressEvent.total)
-                        : 0
-                    setUploadState(prev => ({ ...prev, progress }))
-                },
-            })
+            const result = await uploadDocument(
+                file,
+                lecture.courseKey,
+                (progress) => setUploadState(prev => ({ ...prev, progress })),
+            )
             setUploadState(prev => ({
                 ...prev,
                 isUploading: false,
                 isUploaded: true,
                 error: null,
-                s3Key: response.data.url,
-                displayFilename: response.data.filename,
+                s3Key: result.s3Key,
+                displayFilename: result.displayFilename,
             }))
-            toast.success('ファイルのアップロードが完了しました')
+            toast.success('ドキュメントのアップロードが完了しました')
         } catch {
             setUploadState(prev => ({ ...prev, isUploading: false, error: 'アップロードに失敗しました' }))
             toast.error('アップロードに失敗しました')
@@ -338,8 +334,8 @@ export default function AdminLectureEdit() {
                                             })
                                         }}
                                         className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all ${kind === option.value
-                                                ? 'bg-primary text-white shadow-lg shadow-primary/20'
-                                                : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
+                                            ? 'bg-primary text-white shadow-lg shadow-primary/20'
+                                            : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
                                             }`}
                                     >
                                         <span className="material-symbols-outlined text-sm">{option.icon}</span>

@@ -21,3 +21,13 @@ export const fetchThumbnailUrl = async (
     )
     return response.data
 }
+
+export const fetchDocumentUrl = async (
+    courseKey: string,
+    lectureKey: string,
+): Promise<SignedUrlResponse> => {
+    const response = await apiClient.get<SignedUrlResponse>(
+        endpoints.documentUrl(courseKey, lectureKey),
+    )
+    return response.data
+}

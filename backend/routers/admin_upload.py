@@ -21,6 +21,7 @@ from models.upload import (
     AbortMultipartRequest,
     CompleteMultipartRequest,
     CompleteMultipartResponse,
+    DocumentUploadResponse,
     MultipartUploadInitRequest,
     MultipartUploadInitResponse,
     MultipartUploadListResponse,
@@ -492,7 +493,7 @@ async def list_multipart_uploads(current_user: dict = Depends(require_admin)):
 # ============================================================
 
 
-@router.post("/document")
+@router.post("/document", response_model=DocumentUploadResponse)
 async def upload_document(
     file: UploadFile = File(...),
     course_key: str = Form(...),
@@ -531,16 +532,14 @@ async def upload_document(
         if not result["success"]:
             raise HTTPException(status_code=500, detail=result["error"])
 
-        return JSONResponse(
-            content={
-                "success": True,
-                "filename": file.filename,
-                "s3_key": result["s3_key"],
-                "s3_url": result["s3_url"],
-                "file_size": result["file_size"],
-                "display_filename": result["display_filename"],
-                "message": "ドキュメントのアップロードが完了しました",
-            }
+        return DocumentUploadResponse(
+            success=True,
+            filename=file.filename,
+            s3_key=result["s3_key"],
+            s3_url=result["s3_url"],
+            file_size=result["file_size"],
+            display_filename=result["display_filename"],
+            message="ドキュメントのアップロードが完了しました",
         )
 
     except HTTPException:

@@ -3,8 +3,9 @@ import { useParams } from "@tanstack/react-router";
 import { toast } from "react-toastify";
 import { Lecture, LectureKind } from "../../types/lectures";
 import { fetchStudentLecture } from "../../api/studentLectureApi";
-import { fetchStreamUrl, fetchThumbnailUrl } from "../../api/videoStreamingApi";
+import { fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
+import LectureBottomNav from "../../components/student/lecture/LectureBottomNav";
 
 import VideoSection from "../../components/student/lecture/VideoSection";
 import PdfSection from "../../components/student/lecture/PdfSection";
@@ -23,6 +24,8 @@ export default function StudentLecture() {
     const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>();
     const [streamLoading, setStreamLoading] = useState(false);
     const [processingStatus, setProcessingStatus] = useState<string | undefined>();
+    const [documentUrl, setDocumentUrl] = useState<string | undefined>();
+    const [documentLoading, setDocumentLoading] = useState(false);
 
     useEffect(() => {
         const load = async () => {
@@ -74,6 +77,23 @@ export default function StudentLecture() {
         loadStreamUrls();
     }, [lecture, courseKey, lectureKey]);
 
+    useEffect(() => {
+        if (!lecture || lecture.kind !== LectureKind.Document) return;
+
+        const loadDocumentUrl = async () => {
+            setDocumentLoading(true);
+            try {
+                const res = await fetchDocumentUrl(courseKey, lectureKey);
+                setDocumentUrl(res.url);
+            } catch {
+                toast.error("ドキュメントの読み込みに失敗しました");
+            } finally {
+                setDocumentLoading(false);
+            }
+        };
+        loadDocumentUrl();
+    }, [lecture, courseKey, lectureKey]);
+
     if (loading) {
         return (
             <div className="min-h-screen bg-background flex items-center justify-center">
@@ -122,7 +142,7 @@ export default function StudentLecture() {
                             />
                         )}
                         {isDocument && (
-                            <PdfSection thumbnailUrl={lecture.url} title={lecture.title} />
+                            <PdfSection documentUrl={documentUrl} title={lecture.title} loading={documentLoading} />
                         )}
                         <LectureContent
                             title={lecture.title}
@@ -144,7 +164,7 @@ export default function StudentLecture() {
                         />
                     )}
                     {isDocument && (
-                        <PdfSection thumbnailUrl={lecture.url} title={lecture.title} />
+                        <PdfSection documentUrl={documentUrl} title={lecture.title} loading={documentLoading} />
                     )}
 
                     <LectureContent
@@ -170,6 +190,9 @@ export default function StudentLecture() {
                     </button>
                 </div>
             )}
+
+            {/* Bottom Navigation (mobile only) */}
+            <LectureBottomNav />
         </div>
     );
 }

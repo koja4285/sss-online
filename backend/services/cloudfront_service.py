@@ -10,6 +10,7 @@ import logging
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import quote
 
 from botocore.signers import CloudFrontSigner
 from cryptography.hazmat.backends import default_backend
@@ -100,7 +101,7 @@ class CloudFrontService:
             return None
 
         try:
-            url = f"https://{self.cloudfront_domain}/{s3_key}"
+            url = f"https://{self.cloudfront_domain}/{quote(s3_key, safe='/')}"
             expire_date = datetime.now(timezone.utc) + timedelta(
                 minutes=expires_in_minutes
             )

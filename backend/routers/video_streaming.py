@@ -157,3 +157,54 @@ def get_thumbnail_url(
     except Exception as e:
         logger.error(f"Error generating thumbnail URL: {e}")
         raise HTTPException(status_code=500, detail="内部サーバーエラー")
+
+
+@router.get(
+    "/{course_key}/lectures/{lecture_key}/document", response_model=SignedUrlResponse
+)
+def get_document_url(
+    course_key: str,
+    lecture_key: str,
+    current_user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    ドキュメント（PDF等）の署名付きURLを取得
+    """
+    try:
+        resolve_key(db, Course, Course.course_key, course_key)
+        lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
+
+        if lecture.kind != 2:
+            raise HTTPException(
+                status_code=400, detail="この講義はドキュメントタイプではありません"
+            )
+
+        if not lecture.url:
+            raise HTTPException(
+                status_code=404, detail="ドキュメントURLが設定されていません"
+            )
+
+        # lecture.url stores the S3 key directly
+        signed_url = cloudfront_service.generate_signed_url(
+            s3_key=lecture.url,
+            expires_in_minutes=60,
+        )
+
+        if not signed_url:
+            raise HTTPException(
+                status_code=500, detail="署名付きURLの生成に失敗しました"
+            )
+
+        logger.info(
+            f"Signed document URL generated for lecture {lecture.id} "
+            f"by user {current_user.user_key}"
+        )
+
+        return SignedUrlResponse(url=signed_url, expires_in_minutes=60)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error generating document URL: {e}")
+        raise HTTPException(status_code=500, detail="内部サーバーエラー")

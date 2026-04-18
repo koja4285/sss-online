@@ -2,6 +2,7 @@ import logging
 import mimetypes
 from datetime import datetime
 from typing import Any, Dict, Optional
+from urllib.parse import quote
 
 import boto3
 from botocore.exceptions import ClientError, NoCredentialsError
@@ -94,7 +95,7 @@ class S3Service:
                 Body=file_content,
                 ContentType=content_type,
                 Metadata={
-                    "original_filename": original_filename,
+                    "original_filename": quote(original_filename),
                     "course_id": str(course_id),
                     "upload_date": datetime.now().isoformat(),
                 },

@@ -101,26 +101,6 @@ const LectureContent: React.FC<LectureContentProps> = ({
                 )}
             </section>
 
-            {/* PDF-specific: bento quick actions */}
-            {!isVideo && (
-                <div className="grid grid-cols-2 gap-3">
-                    <div className="p-4 bg-surface-container-highest rounded-2xl flex flex-col justify-between aspect-square">
-                        <MaterialIcon name="lightbulb" className="text-primary text-3xl" />
-                        <div>
-                            <p className="font-label font-bold text-xs text-primary uppercase">Insight</p>
-                            <p className="text-xs text-on-surface mt-1">重要ポイントを確認できます。</p>
-                        </div>
-                    </div>
-                    <div className="p-4 bg-secondary-fixed/40 rounded-2xl flex flex-col justify-between aspect-square">
-                        <MaterialIcon name="auto_awesome" className="text-secondary text-3xl" />
-                        <div>
-                            <p className="font-label font-bold text-xs text-secondary uppercase">AI Assist</p>
-                            <p className="text-xs text-on-surface mt-1">要約を箇条書きで表示します。</p>
-                        </div>
-                    </div>
-                </div>
-            )}
-
             {/* Video-specific: Aha! Moment section */}
             {isVideo && (
                 <section className="relative p-6 bg-tertiary-container/10 rounded-2xl overflow-hidden">

@@ -2,6 +2,7 @@ import {
     AbortMultipartRequest,
     CompleteMultipartRequest,
     CompleteMultipartResponse,
+    DocumentUploadResponse,
     MultipartUploadInitRequest,
     MultipartUploadInitResponse,
     PartUrlRequest,
@@ -44,4 +45,29 @@ export const abortMultipartUpload = async (
     data: AbortMultipartRequest,
 ): Promise<void> => {
     await apiClient.post(endpoints.adminMultipartAbort, data)
+}
+
+export const uploadDocument = async (
+    file: File,
+    courseKey: string,
+    onUploadProgress?: (progress: number) => void,
+): Promise<DocumentUploadResponse> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('course_key', courseKey)
+
+    const response = await apiClient.post<DocumentUploadResponse>(
+        endpoints.adminUploadDocument,
+        formData,
+        {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            onUploadProgress: (progressEvent) => {
+                if (onUploadProgress && progressEvent.total) {
+                    const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+                    onUploadProgress(percent)
+                }
+            },
+        },
+    )
+    return response.data
 }
