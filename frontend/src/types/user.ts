@@ -28,6 +28,11 @@ export interface UserCreate {
 export interface UserUpdate {
     username?: string,
     password?: string,
+    currentPassword?: string,
+}
+
+export interface ProfileUpdateResponse extends User {
+    passwordError?: string | null,
 }
 
 export interface AdminUserUpdate {

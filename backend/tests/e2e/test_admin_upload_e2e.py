@@ -379,7 +379,7 @@ class TestDocumentUpload:
         assert resp.status_code == 200
         data = resp.json()
         assert data["success"] is True
-        assert data["s3_key"] == "documents/course_1/report.pdf"
+        assert data["s3Key"] == "documents/course_1/report.pdf"
         assert data["filename"] == "report.pdf"
         mock_s3.upload_file.assert_called_once()
 

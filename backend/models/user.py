@@ -95,3 +95,8 @@ class UserUpdate(UserBase):
 class ProfileUpdate(CamelModel):
     username: Optional[str] = None
     password: Optional[str] = None
+    current_password: Optional[str] = None
+
+
+class ProfileUpdateResponse(UserResponse):
+    password_error: Optional[str] = None

@@ -3,9 +3,8 @@ import { Outlet } from "@tanstack/react-router";
 import TopNavBar from "./TopNavBar";
 
 const courseNavLinks = [
-    { label: "コース", to: "/student/courses" },
     { label: "ダッシュボード", to: "/student/dashboard" },
-    { label: "リソース", to: "/student/library" },
+    { label: "コース", to: "/student/courses" },
 ];
 
 const StudentCourseLayout: React.FC = () => {

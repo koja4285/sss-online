@@ -80,9 +80,15 @@ export default function StudentProfile() {
         load()
     }, [reset])
 
+    const username = watch("username")
     const newPassword = watch("newPassword")
     const confirmPassword = watch("confirmPassword")
     const currentPassword = watch("currentPassword")
+
+    // Determine if form has any changes
+    const hasUsernameChanged = user && username !== user.username
+    const hasValidPassword = currentPassword && newPassword && confirmPassword && newPassword === confirmPassword
+    const hasChanges = hasUsernameChanged || hasValidPassword
 
     const onSubmit = async (values: ProfileForm) => {
         const passwordFieldsFilled =
@@ -110,13 +116,21 @@ export default function StudentProfile() {
 
         setSaving(true)
         try {
-            // Always update username
+            // Update username
             const updated = await updateMe({ username: values.username })
             setUser(updated)
 
             // Update password if fields are filled
             if (passwordFieldsFilled && values.newPassword) {
-                await updateMe({ password: values.newPassword })
+                const pwResult = await updateMe({
+                    password: values.newPassword,
+                    currentPassword: values.currentPassword,
+                })
+                if (pwResult.passwordError) {
+                    setError("currentPassword", { message: pwResult.passwordError })
+                    setSaving(false)
+                    return
+                }
             }
 
             toast.success("プロフィールを更新しました")
@@ -133,21 +147,12 @@ export default function StudentProfile() {
         }
     }
 
-    const handleCancel = () => {
-        if (user) {
-            reset({
-                username: user.username,
-                currentPassword: "",
-                newPassword: "",
-                confirmPassword: "",
-            })
-        }
-    }
+
 
     return (
         <div className="min-h-screen bg-surface text-on-surface antialiased pb-24">
-            {/* Top App Bar */}
-            <header className="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl bg-surface-container-low shadow-[0_8px_24px_rgba(25,27,34,0.06)] flex items-center justify-between px-6 h-16">
+            {/* Top App Bar — mobile only; desktop uses shared TopNavBar from StudentLayout */}
+            <header className="md:hidden fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl bg-surface-container-low shadow-[0_8px_24px_rgba(25,27,34,0.06)] flex items-center justify-between px-6 h-16">
                 <button
                     className="text-primary hover:bg-surface-container/50 p-2 rounded-full transition-all duration-300 ease-in-out active:scale-95 flex items-center justify-center"
                     onClick={() => navigate({ to: "/student/dashboard" })}
@@ -167,7 +172,7 @@ export default function StudentProfile() {
                 </button>
             </header>
 
-            <main className="pt-24 px-6 max-w-3xl mx-auto space-y-8">
+            <main className="pt-24 md:pt-0 px-6 max-w-3xl mx-auto space-y-8">
                 {loading ? (
                     <div className="flex items-center justify-center py-24 text-outline">
                         <span className="material-symbols-outlined text-4xl animate-spin">
@@ -265,7 +270,8 @@ export default function StudentProfile() {
                                                 id="currentPassword"
                                                 type="password"
                                                 placeholder="••••••••"
-                                                className="w-full bg-surface-container-highest border-0 rounded-xl py-3 px-4 text-on-surface font-body text-base placeholder-outline-variant focus:ring-0 transition-shadow"
+                                                className={`w-full bg-surface-container-highest border-0 rounded-xl py-3 px-4 text-on-surface font-body text-base placeholder-outline-variant focus:ring-0 transition-shadow ${errors.currentPassword ? "ring-2 ring-error" : ""
+                                                    }`}
                                                 {...register("currentPassword")}
                                             />
                                             {errors.currentPassword && (
@@ -310,9 +316,9 @@ export default function StudentProfile() {
                                                 type="password"
                                                 placeholder="もう一度入力してください"
                                                 className={`w-full bg-surface-container-highest border-0 rounded-xl py-3 px-4 text-on-surface font-body text-base placeholder-outline-variant focus:ring-0 transition-shadow ${confirmPassword &&
-                                                        newPassword !== confirmPassword
-                                                        ? "ring-2 ring-error"
-                                                        : ""
+                                                    newPassword !== confirmPassword
+                                                    ? "ring-2 ring-error"
+                                                    : ""
                                                     }`}
                                                 {...register("confirmPassword")}
                                             />
@@ -334,11 +340,11 @@ export default function StudentProfile() {
                             </section>
 
                             {/* Actions */}
-                            <div className="flex flex-col sm:flex-row gap-4 pt-6 pb-8">
+                            <div className="pt-6 pb-8">
                                 <button
                                     type="submit"
-                                    disabled={saving || (!!confirmPassword && newPassword !== confirmPassword)}
-                                    className="w-full sm:w-auto flex-1 bg-gradient-to-br from-primary to-primary-container text-on-primary py-4 px-6 rounded-xl font-label font-medium text-sm tracking-wide shadow-[0_8px_24px_rgba(25,27,34,0.06)] hover:opacity-90 transition-opacity flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    disabled={saving || !hasChanges}
+                                    className="w-full bg-gradient-to-br from-primary to-primary-container text-on-primary py-4 px-6 rounded-xl font-label font-medium text-sm tracking-wide shadow-[0_8px_24px_rgba(25,27,34,0.06)] hover:opacity-90 transition-opacity flex justify-center items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {saving ? (
                                         <span className="material-symbols-outlined text-[20px] animate-spin">
@@ -348,14 +354,6 @@ export default function StudentProfile() {
                                         <span className="material-symbols-outlined text-[20px]">save</span>
                                     )}
                                     保存
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={handleCancel}
-                                    disabled={saving}
-                                    className="w-full sm:w-auto bg-transparent text-primary py-4 px-6 rounded-xl font-label font-medium text-sm hover:bg-surface-container-highest/50 transition-colors flex justify-center items-center disabled:opacity-50"
-                                >
-                                    キャンセル
                                 </button>
                             </div>
                         </form>
