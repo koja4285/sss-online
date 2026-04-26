@@ -151,28 +151,7 @@ export default function StudentProfile() {
 
     return (
         <div className="min-h-screen bg-surface text-on-surface antialiased pb-24">
-            {/* Top App Bar — mobile only; desktop uses shared TopNavBar from StudentLayout */}
-            <header className="md:hidden fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl bg-surface-container-low shadow-[0_8px_24px_rgba(25,27,34,0.06)] flex items-center justify-between px-6 h-16">
-                <button
-                    className="text-primary hover:bg-surface-container/50 p-2 rounded-full transition-all duration-300 ease-in-out active:scale-95 flex items-center justify-center"
-                    onClick={() => navigate({ to: "/student/dashboard" })}
-                    aria-label="戻る"
-                >
-                    <span className="material-symbols-outlined">arrow_back</span>
-                </button>
-                <h1 className="font-headline tracking-[-0.02em] font-bold text-lg text-primary">
-                    Academic Profile
-                </h1>
-                <button
-                    className="text-primary hover:bg-surface-container/50 p-2 rounded-full transition-all duration-300 ease-in-out active:scale-95 flex items-center justify-center"
-                    aria-label="設定"
-                    disabled
-                >
-                    <span className="material-symbols-outlined">settings</span>
-                </button>
-            </header>
-
-            <main className="pt-24 md:pt-0 px-6 max-w-3xl mx-auto space-y-8">
+            <main className="md:pt-0 px-6 max-w-3xl mx-auto space-y-8">
                 {loading ? (
                     <div className="flex items-center justify-center py-24 text-outline">
                         <span className="material-symbols-outlined text-4xl animate-spin">

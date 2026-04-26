@@ -30,23 +30,27 @@ export default function StudentBottomNav() {
     const navigate = useNavigate();
 
     return (
-        <nav className="fixed bottom-0 left-0 w-full z-50 bg-background/80 backdrop-blur-md flex justify-around items-center px-4 pt-2 pb-6 rounded-t-2xl shadow-[0_-8px_24px_rgba(25,27,34,0.06)] md:hidden">
+        <nav className="fixed bottom-0 left-0 w-full z-50 bg-background/80 backdrop-blur-md flex justify-around items-center px-4 py-2 rounded-t-2xl shadow-[0_-8px_24px_rgba(25,27,34,0.06)] md:hidden">
             {navItems.map((item) => {
                 const isActive = location.pathname.startsWith(item.matchPrefix);
                 return (
                     <button
                         key={item.key}
-                        className={
-                            isActive
-                                ? "flex flex-col items-center justify-center bg-primary-container/10 text-primary rounded-xl px-4 py-1 active:scale-90 transition-transform"
-                                : "flex flex-col items-center justify-center text-outline hover:text-primary active:scale-90 transition-transform"
-                        }
+                        className="flex flex-col items-center justify-center flex-1 px-4 py-1 active:scale-90 transition-transform"
                         onClick={() => navigate({ to: item.path })}
                     >
-                        <MaterialIcon name={item.icon} fill={isActive} />
-                        <span className="font-label text-[10px] font-medium uppercase tracking-wider mt-1">
-                            {item.label}
-                        </span>
+                        <div
+                            className={
+                                isActive
+                                    ? "flex flex-col items-center justify-center bg-primary-container/10 text-primary rounded-xl px-3 py-2"
+                                    : "flex flex-col items-center justify-center text-outline hover:text-primary"
+                            }
+                        >
+                            <MaterialIcon name={item.icon} fill={isActive} />
+                            <span className="font-label text-[10px] font-medium uppercase tracking-wider mt-1">
+                                {item.label}
+                            </span>
+                        </div>
                     </button>
                 );
             })}

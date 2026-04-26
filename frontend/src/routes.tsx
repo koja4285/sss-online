@@ -18,6 +18,7 @@ import AdminUsers from './pages/admin/users/AdminUsers'
 import AdminCourses from './pages/admin/courses/AdminCourses'
 import AdminCourseAdd from './pages/admin/courses/AdminCourseAdd'
 import AdminCourseEdit from './pages/admin/courses/AdminCourseEdit'
+import StudentCourses from './pages/student/StudentCourses'
 import AdminLectures from './pages/admin/lectures/AdminLectures'
 import AdminLectureAdd from './pages/admin/lectures/AdminLectureAdd'
 import AdminLectureEdit from './pages/admin/lectures/AdminLectureEdit'
@@ -162,7 +163,7 @@ const studentDashboardRoute = new Route({
 const studentCoursesRoute = new Route({
     getParentRoute: () => studentLayoutRoute,
     path: '/courses',
-    component: () => <PlaceholderPage title="コース一覧" />,
+    component: StudentCourses,
 })
 
 const studentLibraryRoute = new Route({

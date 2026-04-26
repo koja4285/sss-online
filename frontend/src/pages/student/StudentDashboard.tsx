@@ -97,7 +97,7 @@ export default function StudentDashboard() {
                             <div className="flex items-center justify-center py-8 text-outline">
                                 <div className="text-center">
                                     <span className="material-symbols-outlined text-3xl mb-2 block">inbox</span>
-                                    <p className="text-sm font-body">アクティビティはまだありません</p>
+                                    <p className="text-sm font-body">準備中</p>
                                 </div>
                             </div>
                         </div>
@@ -170,7 +170,7 @@ export default function StudentDashboard() {
                                                 arrow_forward
                                             </span>
                                         </div>
-                                        <h3 className="text-lg font-headline font-bold text-on-surface mb-1 line-clamp-2">
+                                        <h3 className="text-lg font-headline font-bold text-on-surface mb-3 line-clamp-2">
                                             {course.title}
                                         </h3>
                                         {course.description && (
@@ -182,10 +182,6 @@ export default function StudentDashboard() {
                                             <span className="flex items-center gap-1">
                                                 <span className="material-symbols-outlined text-base">video_library</span>
                                                 {course.lectureCount} レッスン
-                                            </span>
-                                            <span className="flex items-center gap-1">
-                                                <span className="material-symbols-outlined text-base">group</span>
-                                                {course.userCount} 人
                                             </span>
                                         </div>
                                     </button>
