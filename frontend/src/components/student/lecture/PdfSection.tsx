@@ -15,7 +15,11 @@ type PdfSectionProps = {
     loading?: boolean;
 };
 
-const PdfSection: React.FC<PdfSectionProps> = ({ documentUrl, title, loading }) => {
+const PdfSection: React.FC<PdfSectionProps> = ({
+    documentUrl,
+    title,
+    loading,
+}) => {
     const [numPages, setNumPages] = useState<number>(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [scale, setScale] = useState(1.0);

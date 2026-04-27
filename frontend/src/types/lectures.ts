@@ -19,6 +19,17 @@ export interface Lecture {
     updatedDate?: string;
 }
 
+export type UserLectureStatus = "IN_PROGRESS" | "COMPLETED";
+
+export interface StudentLectureResponse extends Lecture {
+    status?: UserLectureStatus;
+}
+
+export interface StudentLectureListWithProgressResponse {
+    progressPercentage: number;
+    lectures: StudentLectureResponse[];
+}
+
 export interface LectureCreate {
     title: string;
     courseKey: string;

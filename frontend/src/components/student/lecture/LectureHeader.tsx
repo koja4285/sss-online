@@ -21,11 +21,6 @@ const LectureHeader: React.FC<LectureHeaderProps> = ({ title = "Lecture Details"
                 <h1 className="font-headline font-bold tracking-tight text-lg text-primary truncate">
                     {title}
                 </h1>
-                <div className="ml-auto">
-                    <button className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-surface-container-high transition-colors">
-                        <MaterialIcon name="more_vert" className="text-primary" />
-                    </button>
-                </div>
             </div>
         </header>
     );

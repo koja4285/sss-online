@@ -4,6 +4,7 @@ import { Role } from "./user";
 export interface LoginRequest {
     username: string;
     password: string;
+    keepLoggedIn?: boolean;
 }
 
 export interface LoginResponse {

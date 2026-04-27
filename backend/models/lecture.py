@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from db import Base
 from fastapi_camelcase import CamelModel
@@ -83,3 +83,8 @@ class LectureResponse(CamelModel):
     updated_date: Optional[datetime]
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class LectureListWithProgressResponse(CamelModel):
+    progress_percentage: int
+    lectures: List[LectureResponse]

@@ -8,12 +8,13 @@ import { jwtDecode } from "jwt-decode";
 export default function Login() {
     const [username, setUsername] = useState("");
     const [password, setPassword] = useState("");
+    const [keepLoggedIn, setKeepLoggedIn] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
     const navigate = useNavigate();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        const payload: LoginRequest = { username, password };
+        const payload: LoginRequest = { username, password, keepLoggedIn };
         try {
             const data = await login(payload);
 
@@ -64,6 +65,19 @@ export default function Login() {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                     />
+                </div>
+
+                <div className="flex items-center mb-6">
+                    <input
+                        id="keepLoggedIn"
+                        type="checkbox"
+                        className="w-4 h-4 accent-blue-500 cursor-pointer"
+                        checked={keepLoggedIn}
+                        onChange={(e) => setKeepLoggedIn(e.target.checked)}
+                    />
+                    <label htmlFor="keepLoggedIn" className="ml-2 text-sm text-gray-600 cursor-pointer select-none">
+                        ログイン状態を保持する
+                    </label>
                 </div>
 
                 <button

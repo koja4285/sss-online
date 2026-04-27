@@ -3,7 +3,7 @@ import { useParams, useNavigate } from "@tanstack/react-router"
 import { fetchStudentCourses } from "../../api/studentCourseApi"
 import { fetchStudentLectures } from "../../api/studentLectureApi"
 import type { Course } from "../../types/courses"
-import type { Lecture, LectureKind } from "../../types/lectures"
+import type { LectureKind, StudentLectureResponse, UserLectureStatus } from "../../types/lectures"
 import StudentBottomNav from "../../components/student/StudentBottomNav"
 
 function lectureIcon(kind?: LectureKind) {
@@ -15,11 +15,82 @@ function lectureIcon(kind?: LectureKind) {
     }
 }
 
+function lectureStatusLabel(status?: UserLectureStatus) {
+    if (status === "COMPLETED") return "完了"
+    if (status === "IN_PROGRESS") return "学習中"
+    return "未開始"
+}
+
+function lectureStatusClassName(status?: UserLectureStatus) {
+    if (status === "COMPLETED") {
+        return "bg-tertiary-container/40 text-tertiary"
+    }
+    if (status === "IN_PROGRESS") {
+        return "bg-primary-container/30 text-primary"
+    }
+    return "bg-surface-container-high text-on-surface-variant"
+}
+
+function lectureItemClassName(status?: UserLectureStatus) {
+    if (status === "IN_PROGRESS") {
+        return "bg-surface-container p-4 rounded-2xl flex items-center gap-4 transition-all ring-2 ring-primary/20 text-left"
+    }
+    if (status === "COMPLETED") {
+        return "bg-surface-container-lowest p-4 rounded-2xl flex items-center gap-4 transition-all hover:bg-surface-container-low text-left"
+    }
+    return "bg-surface-container-low/50 p-4 rounded-2xl flex items-center gap-4 transition-all opacity-70 text-left"
+}
+
+function lectureLeadingIcon(status?: UserLectureStatus) {
+    if (status === "COMPLETED") return "check_circle"
+    return "play_circle"
+}
+
+function lectureLeadingIconWrapperClassName(status?: UserLectureStatus) {
+    if (status === "COMPLETED") {
+        return "w-10 h-10 rounded-full bg-secondary-container/20 text-secondary flex items-center justify-center shrink-0"
+    }
+    if (status === "IN_PROGRESS") {
+        return "w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0"
+    }
+    return "w-10 h-10 rounded-full bg-surface-container-highest text-on-surface-variant/40 flex items-center justify-center shrink-0"
+}
+
+function lectureTitleClassName(status?: UserLectureStatus) {
+    if (status === "IN_PROGRESS" || status === "COMPLETED") {
+        return "font-body font-semibold text-on-surface truncate"
+    }
+    return "font-body font-semibold text-on-surface/60 truncate"
+}
+
+function lectureLabelClassName(status?: UserLectureStatus) {
+    if (status === "COMPLETED") {
+        return "text-[10px] font-label font-bold text-secondary uppercase tracking-widest"
+    }
+    if (status === "IN_PROGRESS") {
+        return "text-[10px] font-label font-bold text-primary uppercase tracking-widest"
+    }
+    return "text-[10px] font-label font-bold text-on-surface-variant/40 uppercase tracking-widest"
+}
+
+function lectureLabelText(status: UserLectureStatus | undefined, index: number) {
+    const baseLabel = `Lesson ${String(index + 1).padStart(2, "0")}`
+    if (status === "IN_PROGRESS") return `${baseLabel} • 再開`
+    return baseLabel
+}
+
+function courseStatusLabel(progressPercentage: number) {
+    if (progressPercentage >= 100) return "完了"
+    if (progressPercentage > 0) return "進行中"
+    return "未着手"
+}
+
 export default function StudentCourse() {
     const { courseKey } = useParams({ strict: false }) as { courseKey: string }
     const navigate = useNavigate()
     const [course, setCourse] = useState<Course | null>(null)
-    const [lectures, setLectures] = useState<Lecture[]>([])
+    const [lectures, setLectures] = useState<StudentLectureResponse[]>([])
+    const [progressPercentage, setProgressPercentage] = useState(0)
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
@@ -30,7 +101,8 @@ export default function StudentCourse() {
                     fetchStudentLectures(courseKey),
                 ])
                 setCourse(courses.find((c) => c.courseKey === courseKey) ?? null)
-                setLectures(lectureData)
+                setLectures(lectureData.lectures)
+                setProgressPercentage(lectureData.progressPercentage)
             } catch {
                 // 401 handled by interceptor
             } finally {
@@ -39,6 +111,16 @@ export default function StudentCourse() {
         }
         load()
     }, [courseKey])
+
+    const resumeLecture = lectures.find((lecture) => lecture.status === "IN_PROGRESS") ?? lectures[0]
+    const resumeLectureIndex = resumeLecture
+        ? lectures.findIndex((lecture) => lecture.lectureKey === resumeLecture.lectureKey)
+        : -1
+    const resumeLectureLabel = resumeLectureIndex >= 0
+        ? `Lesson ${String(resumeLectureIndex + 1).padStart(2, "0")}`
+        : "Lesson --"
+    const resumeLectureKindLabel = resumeLecture?.kind === 2 ? "ドキュメント" : "動画"
+    const courseStatus = courseStatusLabel(progressPercentage)
 
     if (loading) {
         return (
@@ -61,35 +143,44 @@ export default function StudentCourse() {
                     </button>
                     <h1 className="font-headline font-bold tracking-tight text-primary text-xl">コース概要</h1>
                 </div>
-                <button className="text-primary flex items-center justify-center w-10 h-10 rounded-full hover:bg-surface-container-high/50 active:scale-95 transition-all">
-                    <span className="material-symbols-outlined">more_vert</span>
-                </button>
             </header>
 
-            <main className="pt-20 pb-32 px-4 md:max-w-2xl md:mx-auto">
+            <main className="pt-5 pb-32 px-4 md:max-w-2xl md:mx-auto">
                 {/* Course Hero Section */}
-                <section className="relative overflow-hidden rounded-3xl bg-surface-container-low p-6 mb-8">
-                    <div className="absolute -top-12 -right-12 w-48 h-48 rounded-full bg-primary/5 blur-3xl" />
-                    <div className="relative z-10">
+                <section className="bg-surface-container-lowest rounded-xl overflow-hidden shadow-[0px_8px_24px_rgba(25,27,34,0.06)] border border-outline-variant/15 mb-8">
+                    <div className="h-36 w-full relative bg-gradient-to-br from-primary-container/15 to-secondary-fixed/20 flex items-center justify-center">
+                        <div className="absolute top-3 left-3 bg-surface/90 backdrop-blur-md px-3 py-1 rounded-full border border-outline-variant/20">
+                            <span className="font-label text-[10px] font-bold text-primary tracking-wider uppercase">
+                                {courseStatus}
+                            </span>
+                        </div>
+                        <span className="material-symbols-outlined text-5xl text-primary/70">auto_stories</span>
+                    </div>
+
+                    <div className="p-5 bg-surface-container-low">
                         <h2 className="font-headline text-2xl font-extrabold text-primary mb-2 leading-tight tracking-tight">
                             {course?.title ?? "コース"}
                         </h2>
                         {course?.description && (
-                            <p className="text-sm text-on-surface-variant mb-4 leading-relaxed">
+                            <p className="text-sm text-on-surface-variant mb-4 leading-relaxed line-clamp-2">
                                 {course.description}
                             </p>
                         )}
 
-                        {/* Progress Section — placeholder until backend supports progress */}
-                        <div className="bg-surface-container-lowest rounded-2xl p-4 shadow-sm">
+                        <div className="mt-auto">
                             <div className="flex justify-between items-center mb-3">
                                 <span className="text-xs font-label font-bold text-on-surface-variant uppercase tracking-widest">
                                     Progress
                                 </span>
-                                <span className="text-lg font-headline font-extrabold text-secondary">—</span>
+                                <span className="text-lg font-headline font-extrabold text-secondary">
+                                    {progressPercentage}%
+                                </span>
                             </div>
                             <div className="w-full h-2 bg-secondary-fixed rounded-full overflow-hidden">
-                                <div className="h-full bg-secondary transition-all duration-1000" style={{ width: "0%" }} />
+                                <div
+                                    className="h-full bg-secondary transition-all duration-1000"
+                                    style={{ width: `${progressPercentage}%` }}
+                                />
                             </div>
                             <p className="mt-3 text-[11px] text-on-surface-variant/70 leading-relaxed">
                                 {lectures.length > 0
@@ -101,14 +192,14 @@ export default function StudentCourse() {
                 </section>
 
                 {/* Primary CTA */}
-                {lectures.length > 0 && (
+                {resumeLecture && (
                     <div className="mb-10 px-2">
                         <button
                             className="w-full py-4 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary font-headline font-bold text-lg shadow-xl shadow-primary/10 transition-all active:scale-[0.98] flex items-center justify-center gap-3"
                             onClick={() =>
                                 navigate({
                                     to: "/student/course/$courseKey/$lectureKey",
-                                    params: { courseKey, lectureKey: lectures[0].lectureKey },
+                                    params: { courseKey, lectureKey: resumeLecture.lectureKey },
                                 })
                             }
                         >
@@ -118,7 +209,7 @@ export default function StudentCourse() {
                             >
                                 play_arrow
                             </span>
-                            学習を再開する
+                            {resumeLecture.title}を再開する
                         </button>
                     </div>
                 )}
@@ -145,7 +236,7 @@ export default function StudentCourse() {
                                 <button
                                     key={lecture.lectureKey}
                                     type="button"
-                                    className="w-full group bg-surface-container-lowest p-4 rounded-2xl flex items-center gap-4 transition-all hover:bg-surface-container-low text-left"
+                                    className={`w-full group ${lectureItemClassName(lecture.status)}`}
                                     onClick={() =>
                                         navigate({
                                             to: "/student/course/$courseKey/$lectureKey",
@@ -153,14 +244,21 @@ export default function StudentCourse() {
                                         })
                                     }
                                 >
-                                    <div className="w-10 h-10 rounded-full bg-surface-container-highest text-on-surface-variant flex items-center justify-center shrink-0">
-                                        <span className="material-symbols-outlined">{lectureIcon(lecture.kind)}</span>
+                                    <div className={lectureLeadingIconWrapperClassName(lecture.status)}>
+                                        <span className="material-symbols-outlined">{lectureLeadingIcon(lecture.status)}</span>
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <p className="text-[10px] font-label font-bold text-on-surface-variant/60 uppercase tracking-widest mb-0.5">
-                                            Lesson {String(index + 1).padStart(2, "0")}
-                                        </p>
-                                        <h4 className="font-body font-semibold text-on-surface truncate">{lecture.title}</h4>
+                                        <div className="flex items-center justify-between gap-2 mb-0.5">
+                                            <p className={lectureLabelClassName(lecture.status)}>
+                                                {lectureLabelText(lecture.status, index)}
+                                            </p>
+                                            <span
+                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${lectureStatusClassName(lecture.status)}`}
+                                            >
+                                                {lectureStatusLabel(lecture.status)}
+                                            </span>
+                                        </div>
+                                        <h4 className={lectureTitleClassName(lecture.status)}>{lecture.title}</h4>
                                         <div className="flex items-center gap-2 mt-1">
                                             <span className="material-symbols-outlined text-[14px] text-on-surface-variant/40">
                                                 {lectureIcon(lecture.kind)}

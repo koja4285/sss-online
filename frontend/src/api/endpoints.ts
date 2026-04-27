@@ -22,6 +22,7 @@ export const endpoints = {
     usersMe: "/users/me",
     // Student endpoints
     studentLectures: "/student/lectures",
+    studentLecturesInProgress: "/student/lectures/in-progress",
     studentLectureDetail: (key: string) => `/student/lectures/${key}`,
     studentCourses: "/student/courses",
     // Video Streaming endpoints

@@ -17,8 +17,10 @@ This is a FastAPI and React/TypeScript project with specific coding conventions 
 - Use PascalCase for all database-related naming
 - Examples:
   - Tables: `UserProfile`, `VideoContent`
+  - Primary Keys: `<TableName>Id`, `UserId`, `VideoId`
   - Columns: `FirstName`, `LastUpdated`
   - Foreign Keys: `UserId`, `CourseId`
+- Include UUID key if it's user facing data: `<TableName>Key`, `UserKey`, `VideoKey`
 
 ### Backend (FastAPI)
 - Use snake_case for all Python code
@@ -47,6 +49,7 @@ This is a FastAPI and React/TypeScript project with specific coding conventions 
 ## API Guidelines
 - Use RESTful conventions for API endpoints
 - Maintain consistent response structures
+- Always type API responses and requests in TypeScript
 - Include proper error handling and status codes
 - Document API endpoints with OpenAPI/Swagger
 
@@ -62,6 +65,7 @@ This is a FastAPI and React/TypeScript project with specific coding conventions 
 - Separate business logic from UI components
 - Maintain clear folder structure
 - Follow the established project architecture
+- Do not rewrite code, instead create reusable functions or components
 
 ## Configuration Management
 - Do NOT add default values in `config.py` — this avoids accidentally exposing system limits or secrets in source code

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { toast } from "react-toastify";
-import { Lecture, LectureKind } from "../../types/lectures";
-import { fetchStudentLecture } from "../../api/studentLectureApi";
+import { LectureKind, StudentLectureResponse, UserLectureStatus } from "../../types/lectures";
+import { fetchStudentLecture, updateStudentLectureStatus } from "../../api/studentLectureApi";
 import { fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
 import StudentBottomNav from "../../components/student/StudentBottomNav";
@@ -17,7 +17,7 @@ export default function StudentLecture() {
         lectureKey: string;
     };
 
-    const [lecture, setLecture] = useState<Lecture | null>(null);
+    const [lecture, setLecture] = useState<StudentLectureResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [streamUrl, setStreamUrl] = useState<string | undefined>();
     const [signingQueryString, setSigningQueryString] = useState<string | undefined>();
@@ -94,6 +94,37 @@ export default function StudentLecture() {
         loadDocumentUrl();
     }, [lecture, courseKey, lectureKey]);
 
+    useEffect(() => {
+        if (!lecture || lecture.status !== null) return;
+
+        const markLectureInProgress = async () => {
+            try {
+                const updated = await updateStudentLectureStatus(lectureKey, "IN_PROGRESS");
+                setLecture((prevLecture) => {
+                    if (!prevLecture || prevLecture.lectureKey !== lectureKey) {
+                        return prevLecture;
+                    }
+                    return { ...prevLecture, status: updated.status };
+                });
+            } catch {
+                // Keep page usable even when status update fails.
+            }
+        };
+
+        markLectureInProgress();
+    }, [lecture, lectureKey]);
+
+    const handleLectureStatusUpdated = (status?: UserLectureStatus) => {
+        if (!status) return;
+        setLecture((prevLecture) => {
+            if (!prevLecture) return prevLecture;
+            return {
+                ...prevLecture,
+                status,
+            };
+        });
+    };
+
     if (loading) {
         return (
             <div className="min-h-screen bg-background flex items-center justify-center">
@@ -142,11 +173,18 @@ export default function StudentLecture() {
                             />
                         )}
                         {isDocument && (
-                            <PdfSection documentUrl={documentUrl} title={lecture.title} loading={documentLoading} />
+                            <PdfSection
+                                documentUrl={documentUrl}
+                                title={lecture.title}
+                                loading={documentLoading}
+                            />
                         )}
                         <LectureContent
                             title={lecture.title}
                             kind={lecture.kind}
+                            lectureKey={lecture.lectureKey}
+                            currentStatus={lecture.status}
+                            onStatusUpdated={handleLectureStatusUpdated}
                         />
                     </div>
                 </div>
@@ -164,32 +202,24 @@ export default function StudentLecture() {
                         />
                     )}
                     {isDocument && (
-                        <PdfSection documentUrl={documentUrl} title={lecture.title} loading={documentLoading} />
+                        <PdfSection
+                            documentUrl={documentUrl}
+                            title={lecture.title}
+                            loading={documentLoading}
+                        />
                     )}
 
                     <LectureContent
                         title={lecture.title}
                         kind={lecture.kind}
+                        lectureKey={lecture.lectureKey}
+                        currentStatus={lecture.status}
+                        onStatusUpdated={handleLectureStatusUpdated}
                     />
                 </div>
             </main>
 
 
-
-            {/* PDF-specific: Floating Note Button (mobile only) */}
-            {isDocument && (
-                <div className="fixed bottom-24 right-6 z-40 md:hidden">
-                    <button className="flex items-center gap-3 btn-gradient text-white px-6 py-4 rounded-2xl shadow-[0_8px_24px_rgba(25,27,34,0.15)] active:translate-y-0.5 transition-all">
-                        <span
-                            className="material-symbols-outlined"
-                            style={{ fontVariationSettings: "'FILL' 1" }}
-                        >
-                            edit_note
-                        </span>
-                        <span className="font-label font-semibold text-sm">ノートを書く</span>
-                    </button>
-                </div>
-            )}
 
             {/* Bottom Navigation (mobile only) */}
             <StudentBottomNav />

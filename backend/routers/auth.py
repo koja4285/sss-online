@@ -1,26 +1,24 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from auth.auth import authenticate_user, create_access_token
 from db import get_db
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi import APIRouter, Depends, HTTPException
+from models.auth import LoginRequest
+from sqlalchemy.orm import Session
 
 router = APIRouter()
 
 
 @router.post("/login")
 async def login(
-    request: Request,
-    form_data: OAuth2PasswordRequestForm = Depends(),
-    db=Depends(get_db),
+    body: LoginRequest,
+    db: Session = Depends(get_db),
 ):
     """
-    統合ログインエンドポイント
-    - フロントエンド: JSON形式 {"username": "...", "password": "..."}
-    - Swagger UI: OAuth2フォーム形式
+    ログインエンドポイント
+    - JSON形式 {"username": "...", "password": "...", "keepLoggedIn": true}
     """
-    # フォームデータから認証情報を取得
-    user = authenticate_user(form_data.username, form_data.password, db)
+    user = authenticate_user(body.username, body.password, db)
     if user is None:
         raise HTTPException(
             status_code=401,
@@ -28,10 +26,16 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    expires_delta = timedelta(days=30) if body.keep_logged_in else timedelta(hours=6)
+
     access_token = create_access_token(
         data={"sub": user.username, "role": user.role, "user_key": user.user_key},
-        expires_delta=timedelta(minutes=30),
+        expires_delta=expires_delta,
     )
+
+    # 最終ログイン日時を更新
+    user.last_login_date = datetime.now(UTC)
+    db.commit()
 
     return {
         "access_token": access_token,  # Swagger reads this (OAuth2 spec)
