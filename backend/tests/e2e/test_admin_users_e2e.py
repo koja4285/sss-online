@@ -6,11 +6,16 @@ Each test is isolated via the savepoint pattern (see e2e/conftest.py).
 """
 
 import uuid
+from datetime import datetime, timezone
 from typing import List
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
+from models.course import Course
+from models.lecture import Lecture
+from models.user_lecture import UserLecture, UserLectureStatus
 from models.user import User
 from tests.e2e.conftest import (
     ADMIN_USER_KEY,
@@ -20,6 +25,54 @@ from tests.e2e.conftest import (
 pytestmark = pytest.mark.integration
 
 BASE_URL = "/admin/users"
+RECENT_ACTIVITIES_URL = f"{BASE_URL}/recent-activities"
+
+
+@pytest.fixture()
+def seed_recent_activities(
+    db_session: Session, seed_users: List[User]
+) -> List[UserLecture]:
+    """Insert two user-lecture activities with deterministic ordering."""
+    course = Course(
+        title="活動確認コース",
+        description="recent-activities endpoint用のテストコース",
+        sort_no=1,
+    )
+    db_session.add(course)
+    db_session.flush()
+
+    lecture_1 = Lecture(
+        title="講義1",
+        course_id=course.id,
+        sort_no=1,
+    )
+    lecture_2 = Lecture(
+        title="講義2",
+        course_id=course.id,
+        sort_no=2,
+    )
+    db_session.add_all([lecture_1, lecture_2])
+    db_session.flush()
+
+    older = UserLecture(
+        user_id=seed_users[0].id,
+        course_id=course.id,
+        lecture_id=lecture_1.id,
+        status=UserLectureStatus.IN_PROGRESS,
+        created_date=datetime(2025, 1, 1, 9, 0, tzinfo=timezone.utc),
+        updated_date=datetime(2025, 1, 1, 9, 10, tzinfo=timezone.utc),
+    )
+    newer = UserLecture(
+        user_id=seed_users[1].id,
+        course_id=course.id,
+        lecture_id=lecture_2.id,
+        status=UserLectureStatus.COMPLETED,
+        created_date=datetime(2025, 1, 1, 10, 0, tzinfo=timezone.utc),
+        updated_date=datetime(2025, 1, 1, 10, 20, tzinfo=timezone.utc),
+    )
+    db_session.add_all([older, newer])
+    db_session.flush()
+    return [older, newer]
 
 
 # ===================================================================
@@ -52,6 +105,69 @@ class TestGetAllUsers:
         assert ADMIN_USER_KEY in keys
         for sk in STUDENT_USER_KEYS:
             assert sk in keys
+
+
+# ===================================================================
+# GET /admin/users/recent-activities
+# ===================================================================
+
+
+class TestGetRecentActivities:
+    def test_get_recent_activities_empty(
+        self, test_client: TestClient, seed_admin_user: User
+    ) -> None:
+        resp = test_client.get(RECENT_ACTIVITIES_URL)
+        assert resp.status_code == 200
+        assert resp.json() == []
+
+    def test_get_recent_activities_returns_latest_first(
+        self,
+        test_client: TestClient,
+        seed_recent_activities: List[UserLecture],
+    ) -> None:
+        resp = test_client.get(RECENT_ACTIVITIES_URL)
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert len(data) == 2
+
+        # Ordered by updatedDate DESC from the endpoint query
+        assert data[0]["status"] == "COMPLETED"
+        assert data[0]["studentName"] == "生徒2"
+        assert data[0]["lectureTitle"] == "講義2"
+        assert data[0]["userKey"] == STUDENT_USER_KEYS[1]
+
+        assert data[1]["status"] == "IN_PROGRESS"
+        assert data[1]["studentName"] == "生徒1"
+        assert data[1]["lectureTitle"] == "講義1"
+        assert data[1]["userKey"] == STUDENT_USER_KEYS[0]
+
+        uuid.UUID(data[0]["courseKey"])
+        uuid.UUID(data[0]["lectureKey"])
+        assert data[0]["when"] is not None
+
+    def test_get_recent_activities_respects_limit(
+        self,
+        test_client: TestClient,
+        seed_recent_activities: List[UserLecture],
+    ) -> None:
+        resp = test_client.get(RECENT_ACTIVITIES_URL, params={"limit": 1})
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert len(data) == 1
+        assert data[0]["status"] == "COMPLETED"
+        assert data[0]["studentName"] == "生徒2"
+
+    @pytest.mark.parametrize("invalid_limit", [0, 11])
+    def test_get_recent_activities_invalid_limit(
+        self,
+        invalid_limit: int,
+        test_client: TestClient,
+        seed_admin_user: User,
+    ) -> None:
+        resp = test_client.get(RECENT_ACTIVITIES_URL, params={"limit": invalid_limit})
+        assert resp.status_code == 422
 
 
 # ===================================================================
