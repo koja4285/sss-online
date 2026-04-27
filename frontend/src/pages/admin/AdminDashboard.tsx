@@ -2,8 +2,10 @@ import { useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { jwtDecode } from "jwt-decode"
 import { apiClient } from "../../api/apiClient"
+import { fetchRecentUserLectureActivities } from "../../api/adminUserApi"
 import { User, Role } from "../../types/user"
 import { Course } from "../../types/courses"
+import { AdminUserLectureActivity } from "../../types/lectures"
 
 function getRealName(): string {
     const token = localStorage.getItem("accessToken")
@@ -19,18 +21,21 @@ function getRealName(): string {
 export default function AdminDashboard() {
     const [students, setStudents] = useState<User[]>([])
     const [courses, setCourses] = useState<Course[]>([])
+    const [recentActivities, setRecentActivities] = useState<AdminUserLectureActivity[]>([])
     const [loading, setLoading] = useState(true)
     const realName = getRealName()
 
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const [usersRes, coursesRes] = await Promise.all([
+                const [usersRes, coursesRes, recentActivitiesRes] = await Promise.all([
                     apiClient.get<User[]>("/admin/users"),
                     apiClient.get<Course[]>("/admin/courses"),
+                    fetchRecentUserLectureActivities(5),
                 ])
                 setStudents(usersRes.data.filter((u) => u.role === Role.student))
                 setCourses(coursesRes.data)
+                setRecentActivities(recentActivitiesRes)
             } catch (error) {
                 console.error("ダッシュボードデータの取得に失敗しました:", error)
             } finally {
@@ -198,66 +203,79 @@ export default function AdminDashboard() {
                                         学生名
                                     </th>
                                     <th className="pb-4 font-label text-xs text-outline uppercase tracking-wider">
-                                        登録コース
+                                        コース
                                     </th>
                                     <th className="pb-4 font-label text-xs text-outline uppercase tracking-wider">
-                                        最終ログイン
+                                        講義
+                                    </th>
+                                    <th className="pb-4 font-label text-xs text-outline uppercase tracking-wider">
+                                        ステータス
+                                    </th>
+                                    <th className="pb-4 font-label text-xs text-outline uppercase tracking-wider">
+
                                     </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-surface-container-low">
-                                {students.length === 0 ? (
+                                {recentActivities.length === 0 ? (
                                     <tr>
-                                        <td colSpan={3} className="py-8 text-center text-outline">
-                                            学生データがありません
+                                        <td colSpan={5} className="py-8 text-center text-outline">
+                                            最近のアクティビティがありません
                                         </td>
                                     </tr>
                                 ) : (
-                                    students.slice(0, 5).map((student, idx) => {
+                                    recentActivities.map((activity, idx) => {
                                         const bgColors = [
-                                            "bg-secondary-fixed",
-                                            "bg-tertiary-fixed",
                                             "bg-primary-fixed",
                                             "bg-secondary-fixed",
                                             "bg-tertiary-fixed",
+                                            "bg-red-500",
+                                            "bg-green-500",
+                                            "bg-blue-500",
+                                            "bg-yellow-500",
+                                            "bg-purple-500",
+                                            "bg-pink-500",
                                         ]
-                                        const enrolledCourses = courses
-                                            .filter((c) => c.userKeys?.includes(student.userKey))
-                                            .map((c) => c.title)
-                                        const lastLogin = student.lastLoginDate
-                                            ? new Date(student.lastLoginDate).toLocaleDateString("ja-JP")
-                                            : "—"
+                                        const statusLabel = activity.status === "COMPLETED" ? "完了" : "学習中"
+                                        const statusClassName =
+                                            activity.status === "COMPLETED"
+                                                ? "bg-tertiary-container/40 text-tertiary"
+                                                : "bg-primary-container/30 text-primary"
+                                        const when = new Date(activity.when).toLocaleString("ja-JP", {
+                                            year: "numeric",
+                                            month: "2-digit",
+                                            day: "2-digit",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })
 
                                         return (
-                                            <tr key={student.userKey}>
+                                            <tr key={`${activity.userKey ?? "unknown"}-${activity.lectureKey ?? idx}-${activity.when}`}>
                                                 <td className="py-5 flex items-center gap-3">
                                                     <div
-                                                        className={`w-8 h-8 rounded-full ${bgColors[idx]} flex items-center justify-center text-xs font-bold text-primary`}
+                                                        className={`w-8 h-8 rounded-full ${bgColors[activity.studentName.charCodeAt(0) % bgColors.length]} flex items-center justify-center text-xs font-bold text-primary`}
                                                     >
-                                                        {student.realName.charAt(0)}
+                                                        {activity.studentName.charAt(0)}
                                                     </div>
                                                     <span className="font-medium text-on-surface">
-                                                        {student.realName}
+                                                        {activity.studentName}
                                                     </span>
                                                 </td>
+                                                <td className="py-5 text-sm text-on-surface">
+                                                    {activity.courseTitle}
+                                                </td>
+                                                <td className="py-5 text-sm text-on-surface">
+                                                    {activity.lectureTitle}
+                                                </td>
                                                 <td className="py-5">
-                                                    {enrolledCourses.length > 0 ? (
-                                                        <div className="flex flex-wrap gap-1">
-                                                            {enrolledCourses.map((name) => (
-                                                                <span
-                                                                    key={name}
-                                                                    className="bg-surface-container-high px-3 py-1 rounded-full text-xs font-medium text-primary"
-                                                                >
-                                                                    {name}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    ) : (
-                                                        <span className="text-xs text-outline">未登録</span>
-                                                    )}
+                                                    <span
+                                                        className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${statusClassName}`}
+                                                    >
+                                                        {statusLabel}
+                                                    </span>
                                                 </td>
                                                 <td className="py-5 text-sm text-outline">
-                                                    {lastLogin}
+                                                    {when}
                                                 </td>
                                             </tr>
                                         )

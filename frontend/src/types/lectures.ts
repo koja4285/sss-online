@@ -30,6 +30,17 @@ export interface StudentLectureListWithProgressResponse {
     lectures: StudentLectureResponse[];
 }
 
+export interface AdminUserLectureActivity {
+    userKey?: string;
+    studentName: string;
+    courseKey?: string;
+    courseTitle: string;
+    lectureKey?: string;
+    lectureTitle: string;
+    status: UserLectureStatus;
+    when: string;
+}
+
 export interface LectureCreate {
     title: string;
     courseKey: string;

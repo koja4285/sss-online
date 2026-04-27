@@ -5,6 +5,7 @@ import { toast } from "react-toastify"
 import { fetchMe, updateMe } from "../../api/userApi"
 import type { User } from "../../types/user"
 import StudentBottomNav from "../../components/student/StudentBottomNav"
+import { logout } from "../../utils/auth"
 
 interface ProfileForm {
     username: string
@@ -169,9 +170,9 @@ export default function StudentProfile() {
                                         account_circle
                                     </span>
                                 </div>
-                                <div className="absolute bottom-0 right-0 bg-primary text-on-primary p-2 rounded-full shadow-lg border-2 border-surface flex items-center justify-center">
+                                {/* <div className="absolute bottom-0 right-0 bg-primary text-on-primary p-2 rounded-full shadow-lg border-2 border-surface flex items-center justify-center">
                                     <span className="material-symbols-outlined text-sm">edit</span>
-                                </div>
+                                </div> */}
                             </div>
 
                             {/* Identity */}
@@ -188,6 +189,16 @@ export default function StudentProfile() {
                                 <span className="material-symbols-outlined text-xs">schedule</span>
                                 <span>最終ログイン: {formatLastLogin(user?.lastLoginDate ?? null)}</span>
                             </div>
+
+                            {/* Logout */}
+                            <button
+                                type="button"
+                                onClick={logout}
+                                className="mt-4 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-error-container text-on-error-container text-xs font-label hover:opacity-80 transition-opacity"
+                            >
+                                <span className="material-symbols-outlined text-xs">logout</span>
+                                ログアウト
+                            </button>
                         </section>
 
                         {/* Edit Form */}

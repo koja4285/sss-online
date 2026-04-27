@@ -92,9 +92,13 @@ const TopNavBar: React.FC<TopNavBarProps> = ({
                         {getUserName().charAt(0).toUpperCase() || "U"}
                     </button>
                 ) : (
-                    <div className="h-8 w-8 rounded-full bg-primary-container flex items-center justify-center text-white text-xs font-bold">
+                    <button
+                        className="h-8 w-8 rounded-full bg-primary-container flex items-center justify-center text-white text-xs font-bold hover:ring-2 hover:ring-primary/40 transition-all cursor-pointer"
+                        onClick={() => navigate({ to: "/student/profile" })}
+                        aria-label="プロフィールへ"
+                    >
                         {getUserName().charAt(0).toUpperCase() || "U"}
-                    </div>
+                    </button>
                 )}
             </div>
         </nav>

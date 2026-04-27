@@ -3,16 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'react-toastify'
 import { fetchUsers as fetchUsersApi, deleteUser as deleteUserApi } from '../../../api/adminUserApi'
 import { Role, User } from '../../../types/user'
-
-const gradeLabels: Record<number, string> = {
-    1: '中学1年',
-    2: '中学2年',
-    3: '中学3年',
-    4: '高校1年',
-    5: '高校2年',
-    6: '高校3年',
-    7: 'その他',
-}
+import { getGradeLabel, gradeLabels } from '../../../utils/gradeLabel'
 
 const avatarColors = [
     'bg-primary-fixed text-primary',
@@ -334,7 +325,7 @@ export default function AdminUsers() {
                                                 <td className="py-4 px-4 text-sm text-slate-600">{user.school || '—'}</td>
                                                 <td className="py-4 px-4">
                                                     <span className="px-2 py-1 bg-secondary-fixed text-on-secondary-container rounded-full text-[10px] font-bold">
-                                                        {gradeLabels[user.grade] || `学年${user.grade}`}
+                                                        {getGradeLabel(user.grade)}
                                                     </span>
                                                 </td>
                                                 <td className="py-4 px-4 text-sm font-label text-slate-500">{user.email || '—'}</td>

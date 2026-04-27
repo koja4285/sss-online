@@ -1,4 +1,5 @@
 import { User, UserCreate, AdminUserUpdate } from '../types/user'
+import type { AdminUserLectureActivity } from '../types/lectures'
 import { apiClient } from './apiClient'
 import { endpoints } from './endpoints'
 
@@ -24,4 +25,14 @@ export const updateUser = async (userKey: string, data: AdminUserUpdate): Promis
 
 export const deleteUser = async (userKey: string): Promise<void> => {
     await apiClient.delete(endpoints.adminUserDetail(userKey))
+}
+
+export const fetchRecentUserLectureActivities = async (
+    limit: number,
+): Promise<AdminUserLectureActivity[]> => {
+    const response = await apiClient.get<AdminUserLectureActivity[]>(
+        endpoints.adminUserRecentActivities,
+        { params: { limit } },
+    )
+    return response.data
 }

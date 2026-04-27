@@ -27,6 +27,17 @@ class StudentLectureListWithProgressResponse(LectureListWithProgressResponse):
     lectures: List[StudentLectureResponse]
 
 
+class AdminUserLectureActivityResponse(CamelModel):
+    user_key: Optional[str] = None
+    student_name: str
+    course_key: Optional[str] = None
+    course_title: str
+    lecture_key: Optional[str] = None
+    lecture_title: str
+    status: UserLectureStatus
+    when: datetime
+
+
 class UserLecture(Base):
     __tablename__ = "UserLecture"
 

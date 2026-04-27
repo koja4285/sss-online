@@ -1,6 +1,7 @@
 export const endpoints = {
     login: "/login",
     adminUsers: "/admin/users",
+    adminUserRecentActivities: "/admin/users/recent-activities",
     adminUserDetail: (key: string) => `/admin/users/${key}`,
     adminCourses: "/admin/courses",
     adminCourseDetail: (key: string) => `/admin/courses/${key}`,

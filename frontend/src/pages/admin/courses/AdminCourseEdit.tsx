@@ -7,19 +7,10 @@ import { fetchUsers } from '../../../api/adminUserApi'
 import { CourseUpdate } from '../../../types/courses'
 import { Lecture, LectureKind } from '../../../types/lectures'
 import { User } from '../../../types/user'
+import { getGradeLabel } from '../../../utils/gradeLabel'
 
 interface UsersByGrade {
     [key: number]: User[];
-}
-
-const gradeLabels: { [key: number]: string } = {
-    1: '中1',
-    2: '中2',
-    3: '中3',
-    4: '高1',
-    5: '高2',
-    6: '高3',
-    7: 'その他',
 }
 
 function getLectureIcon(kind?: LectureKind) {
@@ -387,7 +378,8 @@ export default function AdminCourseEdit() {
                                     <thead className="bg-surface-container-low text-on-surface-variant text-xs font-bold uppercase tracking-wider">
                                         <tr>
                                             <th className="px-6 py-4 font-label">受講生名</th>
-                                            <th className="px-6 py-4 font-label">メールアドレス</th>
+                                            <th className="px-6 py-4 font-label">学校</th>
+                                            <th className="px-6 py-4 font-label">学年</th>
                                             <th className="px-6 py-4 text-right font-label">操作</th>
                                         </tr>
                                     </thead>
@@ -403,7 +395,10 @@ export default function AdminCourseEdit() {
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-4 text-sm text-on-surface-variant">
-                                                    {user.email || '—'}
+                                                    {user.school || '—'}
+                                                </td>
+                                                <td className="px-6 py-4 text-sm text-on-surface-variant">
+                                                    {user.grade ? getGradeLabel(user.grade) : '—'}
                                                 </td>
                                                 <td className="px-6 py-4 text-right">
                                                     <button
@@ -455,7 +450,7 @@ export default function AdminCourseEdit() {
                                                 onClick={() => toggleGrade(Number(grade))}
                                                 className="flex items-center gap-2 text-sm font-medium text-on-surface hover:text-primary transition-colors"
                                             >
-                                                <span>{gradeLabels[Number(grade)]}</span>
+                                                <span>{getGradeLabel(Number(grade))}</span>
                                                 <span className="text-on-surface-variant">({gradeUsers.length}名)</span>
                                                 <span className={`material-symbols-outlined text-sm transition-transform ${expandedGrades.includes(Number(grade)) ? 'rotate-90' : ''}`}>
                                                     chevron_right

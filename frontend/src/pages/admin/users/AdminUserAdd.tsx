@@ -277,7 +277,7 @@ export default function AdminUserAdd() {
                         <div>
                             <p className="text-sm font-bold text-tertiary-container mb-1">管理者メモ</p>
                             <p className="text-xs text-on-tertiary-fixed leading-relaxed font-body">
-                                アカウント作成後、登録されたメールアドレスにログイン情報とウェルカムガイドが自動送信されます。
+                                {/* アカウント作成後、登録されたメールアドレスにログイン情報とウェルカムガイドが自動送信されます。 */}
                             </p>
                         </div>
                     </div>
