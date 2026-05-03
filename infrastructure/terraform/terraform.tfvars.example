@@ -1,0 +1,37 @@
+# Copy this file to terraform.tfvars and fill with your environment values.
+
+aws_region  = "us-east-1"
+project_name = "project_name"
+environment  = "dev"
+
+# Existing VPC and private subnets where RDS should be placed.
+vpc_id = "vpc-xxxxxxxx"
+
+private_subnet_ids = [
+  "subnet-xxxxxxxx",
+  "subnet-xxxxxxxx",
+  "subnet-xxxxxxxx",
+]
+
+db_name           = "xxxxxxxx"
+db_username       = "xxxxxxxx"
+db_password       = "xxxxxxxx"
+db_instance_class = "db.t3.micro"
+
+# Use SG IDs from ECS/EC2 workloads that need DB access.
+app_security_group_ids = [
+  "sg-xxxxxxxx",
+]
+
+# Optional temporary access for local migration.
+allowed_cidr_blocks = [
+  "xx.xx.xx.xx/32",
+]
+
+db_backup_retention_period = 7
+db_multi_az                = false
+deletion_protection        = true
+skip_final_snapshot        = false
+publicly_accessible        = false
+apply_immediately          = false
+create_db_secret           = true
