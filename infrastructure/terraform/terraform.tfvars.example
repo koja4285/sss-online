@@ -102,6 +102,10 @@ s3_output_bucket_name = "your-main-s3-bucket"  # Can be the same as above
 # MediaConvert IAM role ARN (already set up from console).
 mediaconvert_role_arn = "arn:aws:iam::123456789012:role/MediaConvert_Default_Role"
 
+# CloudFront distribution for signed URL generation.
+cloudfront_domain_name = "dxxxxxxxxxxxxxxx.cloudfront.net"
+cloudfront_key_pair_id = "KXXXXXXXXXXXXXXX"
+
 # ─────────────────────────────────────────────
 # After first apply — wire ECS SG into RDS
 # ─────────────────────────────────────────────

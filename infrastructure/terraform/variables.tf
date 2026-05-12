@@ -150,6 +150,20 @@ variable "frontend_s3_bucket_name" {
 }
 
 # ────────────────────────────────────────────
+# CloudFront
+# ────────────────────────────────────────────
+
+variable "cloudfront_domain_name" {
+  description = "CloudFront distribution domain name (e.g. d1234abcd.cloudfront.net)"
+  type        = string
+}
+
+variable "cloudfront_key_pair_id" {
+  description = "CloudFront Key Pair ID used to sign URLs"
+  type        = string
+}
+
+# ────────────────────────────────────────────
 # ECR
 # ────────────────────────────────────────────
 

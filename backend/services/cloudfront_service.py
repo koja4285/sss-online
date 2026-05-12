@@ -44,9 +44,13 @@ class CloudFrontService:
         self._signer: Optional[CloudFrontSigner] = self._build_signer()
 
     def _load_private_key(self) -> Optional[bytes]:
-        """CloudFront秘密鍵をファイルから読み込む"""
+        # ECS: key injected as PEM string from Secrets Manager
+        if settings.cloudfront_private_key:
+            return settings.cloudfront_private_key.encode("utf-8")
+
+        # Local dev: key loaded from file path
         if not self.private_key_path:
-            logger.warning("CloudFront private key path not configured")
+            logger.warning("CloudFront private key not configured")
             return None
 
         if not os.path.exists(self.private_key_path):

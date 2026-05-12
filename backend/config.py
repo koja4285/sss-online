@@ -23,7 +23,9 @@ class Settings(BaseSettings):
     supported_video_extensions: str  # カンマ区切りで対応拡張子を指定
 
     # Document upload settings
-    supported_document_extensions: str  # カンマ区切りで対応拡張子を指定 (例: pdf,docx,pptx,xlsx)
+    supported_document_extensions: (
+        str  # カンマ区切りで対応拡張子を指定 (例: pdf,docx,pptx,xlsx)
+    )
     s3_document_prefix: str  # S3のドキュメント保存先プレフィックス (例: documents)
     max_document_file_size_mb: int  # ドキュメントの最大ファイルサイズ (MB)
 
@@ -56,6 +58,7 @@ class Settings(BaseSettings):
         None  # CloudFront domain (e.g., d123456.cloudfront.net)
     )
     cloudfront_key_pair_id: Optional[str] = None  # CloudFront Key Pair ID
+    cloudfront_private_key: Optional[str] = None  # PEM key content
     cloudfront_private_key_path: Optional[str] = (
         None  # Path to CloudFront private key file
     )

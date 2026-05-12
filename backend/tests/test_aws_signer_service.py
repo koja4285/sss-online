@@ -22,6 +22,7 @@ class TestCloudFrontService:
         with patch("services.cloudfront_service.settings") as mock_settings:
             mock_settings.cloudfront_domain_name = "d123456.cloudfront.net"
             mock_settings.cloudfront_key_pair_id = "KTEST123"
+            mock_settings.cloudfront_private_key = None
             mock_settings.cloudfront_private_key_path = None
             mock_settings.s3_output_prefix = "processed"
 
@@ -60,6 +61,7 @@ class TestCloudFrontService:
         with patch("services.cloudfront_service.settings") as mock_settings:
             mock_settings.cloudfront_domain_name = "d123456.cloudfront.net"
             mock_settings.cloudfront_key_pair_id = "KTEST123"
+            mock_settings.cloudfront_private_key = fake_pem.decode("utf-8")
             mock_settings.cloudfront_private_key_path = "/valid/path/key.pem"
 
             with patch("os.path.exists", return_value=True):
@@ -187,6 +189,7 @@ class TestCloudFrontService:
         with patch("services.cloudfront_service.settings") as mock_settings:
             mock_settings.cloudfront_domain_name = "d123456.cloudfront.net"
             mock_settings.cloudfront_key_pair_id = "KTEST123"
+            mock_settings.cloudfront_private_key = None
             mock_settings.cloudfront_private_key_path = "/nonexistent/path/key.pem"
 
             service = CloudFrontService()

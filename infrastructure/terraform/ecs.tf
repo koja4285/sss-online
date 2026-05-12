@@ -82,6 +82,8 @@ resource "aws_ecs_task_definition" "backend" {
         { name = "MAX_DOCUMENT_FILE_SIZE_MB", value = tostring(var.max_document_file_size_mb) },
         { name = "SUPPORTED_VIDEO_EXTENSIONS", value = var.supported_video_extensions },
         { name = "SUPPORTED_DOCUMENT_EXTENSIONS", value = var.supported_document_extensions },
+        { name = "CLOUDFRONT_DOMAIN_NAME", value = var.cloudfront_domain_name },
+        { name = "CLOUDFRONT_KEY_PAIR_ID", value = var.cloudfront_key_pair_id },
       ]
 
       # Sensitive configuration injected from Secrets Manager at startup
@@ -121,6 +123,10 @@ resource "aws_ecs_task_definition" "backend" {
         {
           name      = "MEDIACONVERT_QUEUE_ARN"
           valueFrom = "${aws_secretsmanager_secret.app.arn}:mediaconvert_queue_arn::"
+        },
+        {
+          name      = "CLOUDFRONT_PRIVATE_KEY"
+          valueFrom = "${aws_secretsmanager_secret.app.arn}:cloudfront_private_key::"
         },
       ]
 
