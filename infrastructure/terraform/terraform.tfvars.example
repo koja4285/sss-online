@@ -35,3 +35,78 @@ skip_final_snapshot        = false
 publicly_accessible        = false
 apply_immediately          = false
 create_db_secret           = true
+
+# ─────────────────────────────────────────────
+# Networking — ECS / ALB
+# ─────────────────────────────────────────────
+
+# Public subnets for the Application Load Balancer (internet-facing).
+public_subnet_ids = [
+  "subnet-xxxxxxxx",
+  "subnet-xxxxxxxx",
+  "subnet-xxxxxxxx",
+]
+
+# ─────────────────────────────────────────────
+# ACM / Domain
+# ─────────────────────────────────────────────
+
+# The domain for the API — must be within your Route53 hosted zone.
+api_domain_name         = "api.test.example.com"
+# The root domain for the frontend CloudFront distribution.
+frontend_domain_name    = "test.example.com"
+# Route53 hosted zone ID (AWS console → Route53 → Hosted zones → Zone ID column).
+route53_zone_id         = "ZXXXXXXXXXXXXXXXXX"
+# Globally unique S3 bucket name for frontend static assets.
+frontend_s3_bucket_name = "your-project-frontend-dev"
+
+# ─────────────────────────────────────────────
+# ECR
+# ─────────────────────────────────────────────
+
+ecr_image_retention_count = 10
+ecr_image_tag             = "latest"
+
+# ─────────────────────────────────────────────
+# ECS Fargate
+# ─────────────────────────────────────────────
+
+ecs_desired_count      = 1
+ecs_cpu                = 512
+ecs_memory             = 1024
+ecs_log_retention_days = 30
+
+# ─────────────────────────────────────────────
+# App environment — non-sensitive config
+# ─────────────────────────────────────────────
+
+cors_origins                  = "https://test.example.com"
+log_level                     = "INFO"
+jwt_algorithm                 = "HS256"
+access_token_expire_minutes   = 60
+max_upload_file_size_gb       = 5
+multipart_min_part_size_mb    = 5
+multipart_max_parts           = 10000
+max_document_file_size_mb     = 50
+supported_video_extensions    = "mp4,mov,avi,mkv"
+supported_document_extensions = "pdf,docx,pptx,xlsx"
+s3_video_prefix               = "videos"
+s3_document_prefix            = "documents"
+s3_output_prefix              = "processed"
+s3_thumbnail_prefix           = "thumbnails"
+
+# S3 bucket names (must already exist — created from console).
+s3_bucket_name        = "your-main-s3-bucket"
+s3_output_bucket_name = "your-main-s3-bucket"  # Can be the same as above
+
+# MediaConvert IAM role ARN (already set up from console).
+mediaconvert_role_arn = "arn:aws:iam::123456789012:role/MediaConvert_Default_Role"
+
+# ─────────────────────────────────────────────
+# After first apply — wire ECS SG into RDS
+# ─────────────────────────────────────────────
+# Copy the ecs_task_sg_id output value below so ECS tasks can reach MySQL.
+
+app_security_group_ids = [
+  # "sg-xxxxxxxx",  # paste ecs_task_sg_id output here
+]

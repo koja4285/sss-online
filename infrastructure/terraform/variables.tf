@@ -115,3 +115,178 @@ variable "create_db_secret" {
   type        = bool
   default     = true
 }
+
+# ────────────────────────────────────────────
+# Networking — ECS / ALB
+# ────────────────────────────────────────────
+
+variable "public_subnet_ids" {
+  description = "Public subnet IDs for the Application Load Balancer"
+  type        = list(string)
+}
+
+# ────────────────────────────────────────────
+# ACM / Domain
+# ────────────────────────────────────────────
+
+variable "api_domain_name" {
+  description = "Domain name for the API ACM certificate (e.g. api.test.example.com)"
+  type        = string
+}
+
+variable "frontend_domain_name" {
+  description = "Domain name for the frontend CloudFront distribution (e.g. test.example.com)"
+  type        = string
+}
+
+variable "route53_zone_id" {
+  description = "Route53 hosted zone ID for DNS record management (copy from AWS console → Route53 → Hosted zones)"
+  type        = string
+}
+
+variable "frontend_s3_bucket_name" {
+  description = "Globally unique S3 bucket name for frontend static assets"
+  type        = string
+}
+
+# ────────────────────────────────────────────
+# ECR
+# ────────────────────────────────────────────
+
+variable "ecr_image_retention_count" {
+  description = "Number of tagged images to retain in ECR"
+  type        = number
+  default     = 10
+}
+
+variable "ecr_image_tag" {
+  description = "Docker image tag to deploy"
+  type        = string
+  default     = "latest"
+}
+
+# ────────────────────────────────────────────
+# ECS Fargate
+# ────────────────────────────────────────────
+
+variable "ecs_desired_count" {
+  description = "Desired number of running ECS tasks"
+  type        = number
+  default     = 1
+}
+
+variable "ecs_cpu" {
+  description = "ECS task CPU units (256, 512, 1024, 2048, 4096)"
+  type        = number
+  default     = 512
+}
+
+variable "ecs_memory" {
+  description = "ECS task memory in MB"
+  type        = number
+  default     = 1024
+}
+
+variable "ecs_log_retention_days" {
+  description = "CloudWatch log retention in days for ECS container logs"
+  type        = number
+  default     = 30
+}
+
+# ────────────────────────────────────────────
+# App environment — non-sensitive config
+# ────────────────────────────────────────────
+
+variable "s3_video_prefix" {
+  description = "S3 prefix for uploaded videos"
+  type        = string
+  default     = "videos"
+}
+
+variable "s3_document_prefix" {
+  description = "S3 prefix for uploaded documents"
+  type        = string
+  default     = "documents"
+}
+
+variable "s3_output_prefix" {
+  description = "S3 prefix for MediaConvert output"
+  type        = string
+  default     = "processed"
+}
+
+variable "s3_thumbnail_prefix" {
+  description = "S3 prefix for thumbnails"
+  type        = string
+  default     = "thumbnails"
+}
+
+variable "cors_origins" {
+  description = "Comma-separated CORS allowed origins"
+  type        = string
+}
+
+variable "log_level" {
+  description = "Application log level (DEBUG, INFO, WARNING, ERROR)"
+  type        = string
+  default     = "INFO"
+}
+
+variable "jwt_algorithm" {
+  description = "JWT signing algorithm"
+  type        = string
+  default     = "HS256"
+}
+
+variable "access_token_expire_minutes" {
+  description = "JWT access token expiry in minutes"
+  type        = number
+  default     = 60
+}
+
+variable "max_upload_file_size_gb" {
+  description = "Maximum multipart upload file size in GB"
+  type        = number
+}
+
+variable "multipart_min_part_size_mb" {
+  description = "Minimum part size for multipart uploads in MB (S3 minimum is 5)"
+  type        = number
+  default     = 5
+}
+
+variable "multipart_max_parts" {
+  description = "Maximum number of parts for multipart uploads (S3 limit is 10000)"
+  type        = number
+  default     = 10000
+}
+
+variable "max_document_file_size_mb" {
+  description = "Maximum document upload file size in MB"
+  type        = number
+}
+
+variable "supported_video_extensions" {
+  description = "Comma-separated list of supported video extensions (e.g. mp4,mov,avi)"
+  type        = string
+}
+
+variable "supported_document_extensions" {
+  description = "Comma-separated list of supported document extensions (e.g. pdf,docx,pptx)"
+  type        = string
+}
+
+variable "s3_bucket_name" {
+  description = "Primary S3 bucket name (for IAM policy)"
+  type        = string
+}
+
+variable "s3_output_bucket_name" {
+  description = "S3 output bucket name for MediaConvert (can be same as primary bucket)"
+  type        = string
+}
+
+variable "mediaconvert_role_arn" {
+  description = "IAM role ARN used by MediaConvert to access S3"
+  type        = string
+}

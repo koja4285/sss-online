@@ -57,7 +57,7 @@ resource "aws_security_group" "rds" {
 resource "aws_db_instance" "this" {
   identifier              = "${local.name_prefix}-mysql"
   engine                  = "mysql"
-  engine_version          = "8.0"
+  engine_version          = "8.4"
   instance_class          = var.db_instance_class
   allocated_storage       = var.db_allocated_storage
   max_allocated_storage   = var.db_max_allocated_storage
