@@ -60,6 +60,7 @@ jobs:
           cache: "pip"
 
       - name: Install dependencies
+        working-directory: ./backend
         run: pip install -r requirements-dev.txt
 
       - name: Run tests

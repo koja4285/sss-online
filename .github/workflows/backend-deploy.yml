@@ -1,12 +1,10 @@
 name: Backend Deploy
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Backend Tests"]
+    types: [completed]
     branches: [main]
-    paths:
-      - "backend/**"
-      - "requirements.txt"
-      - ".github/workflows/backend-deploy.yml"
 
 # 同時デプロイ防止
 concurrency:
@@ -15,14 +13,14 @@ concurrency:
 
 env:
   AWS_REGION: ap-northeast-3
-  ECR_REPOSITORY: fastapi-tutorial-backend  # TODO: ECR作成後に設定
-  ECS_CLUSTER: fastapi-tutorial-cluster      # TODO: ECS作成後に設定
-  ECS_SERVICE: fastapi-tutorial-backend      # TODO: ECS作成後に設定
+  ECR_REPOSITORY: fastapi-tutorial-dev-backend
+  ECS_CLUSTER: fastapi-tutorial-dev-cluster
+  ECS_SERVICE: fastapi-tutorial-dev-backend
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # テストジョブの成功を前提とする（backend-test.ymlが先に通る必要あり）
+    if: github.event.workflow_run.conclusion == 'success'
 
     steps:
       - name: Checkout code
@@ -57,3 +55,19 @@ jobs:
             --service $ECS_SERVICE \
             --force-new-deployment \
             --region $AWS_REGION
+
+      - name: Wait for deployment to stabilize
+        run: |
+          aws ecs wait services-stable \
+            --cluster $ECS_CLUSTER \
+            --services $ECS_SERVICE \
+            --region $AWS_REGION
+
+      - name: Verify service health
+        run: |
+          aws ecs describe-services \
+            --cluster $ECS_CLUSTER \
+            --services $ECS_SERVICE \
+            --region $AWS_REGION \
+            --query 'services[0].[runningCount,desiredCount,deployments[0].status]' \
+            --output table
