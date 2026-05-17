@@ -18,15 +18,19 @@ env:
   ECS_SERVICE: fastapi-tutorial-dev-backend
 
 jobs:
-  deploy:
+  build-and-push:
     runs-on: ubuntu-latest
     if: github.event.workflow_run.conclusion == 'success'
+    outputs:
+      image: ${{ steps.build-image.outputs.image }}
+      ecr-registry: ${{ steps.ecr-registry.outputs.registry }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
 
       - name: Configure AWS credentials
+        id: configure-aws
         uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -37,16 +41,39 @@ jobs:
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+      - name: Resolve ECR registry
+        id: ecr-registry
+        run: |
+          REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+          if [ -z "$REGISTRY" ]; then
+            REGISTRY="${{ steps.configure-aws.outputs.aws-account-id }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com"
+            aws ecr get-login-password --region $AWS_REGION | \
+              docker login --username AWS --password-stdin $REGISTRY
+          fi
+          echo "registry=$REGISTRY" >> $GITHUB_OUTPUT
+
       - name: Build, tag, and push Docker image to ECR
         id: build-image
         env:
-          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REGISTRY: ${{ steps.ecr-registry.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
           docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG -t $ECR_REGISTRY/$ECR_REPOSITORY:latest ./backend
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
           echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
+
+  deploy-ecs:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Update ECS service
         run: |
@@ -62,6 +89,18 @@ jobs:
             --cluster $ECS_CLUSTER \
             --services $ECS_SERVICE \
             --region $AWS_REGION
+
+  verify:
+    runs-on: ubuntu-latest
+    needs: deploy-ecs
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
 
       - name: Verify service health
         run: |

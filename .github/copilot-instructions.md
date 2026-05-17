@@ -1,5 +1,8 @@
 # Copilot Instructions
 
+## Communication Language
+**Please respond in Japanese (日本語) for all interactions, including code explanations, comments, and documentation guidance.**
+
 ## Project Overview
 This is a FastAPI and React/TypeScript project with specific coding conventions and requirements.
 

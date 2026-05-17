@@ -13,8 +13,8 @@ class Settings(BaseSettings):
     default_password: str
 
     # Required AWS credentials
-    aws_access_key_id: str
-    aws_secret_access_key: str
+    aws_access_key_id: Optional[str] = None
+    aws_secret_access_key: Optional[str] = None
     aws_s3_bucket_name: str
 
     # Optional AWS configuration with sensible defaults
