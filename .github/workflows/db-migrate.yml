@@ -48,14 +48,19 @@ jobs:
       - name: マイグレーションファイルの変更確認
         id: check-changes
         run: |
-          CHANGED=$(git diff --name-only HEAD~1 HEAD -- backend/migrations/versions/ | wc -l)
-          if [ "$CHANGED" -gt "0" ]; then
-            echo "has_changes=true" >> $GITHUB_OUTPUT
-            echo "マイグレーションファイルの変更を検出: $CHANGED ファイル"
-            git diff --name-only HEAD~1 HEAD -- backend/migrations/versions/
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "continue=true" >> $GITHUB_OUTPUT
+            echo "手動実行のため、差分に関わらずマイグレーションを実行"
           else
-            echo "has_changes=false" >> $GITHUB_OUTPUT
-            echo "マイグレーションファイルの変更なし - マイグレーションをスキップ"
+            CHANGED=$(git diff --name-only HEAD~1 HEAD -- backend/migrations/versions/ | wc -l)
+            if [ "$CHANGED" -gt "0" ]; then
+              echo "continue=true" >> $GITHUB_OUTPUT
+              echo "マイグレーションファイルの変更を検出: $CHANGED ファイル"
+              git diff --name-only HEAD~1 HEAD -- backend/migrations/versions/
+            else
+              echo "continue=false" >> $GITHUB_OUTPUT
+              echo "マイグレーションファイルの変更なし - マイグレーションをスキップ"
+            fi
           fi
 
       - name: Configure AWS credentials
@@ -85,7 +90,7 @@ jobs:
 
       - name: ECSサービスのネットワーク設定を取得
         id: network
-        if: steps.check-changes.outputs.has_changes == 'true'
+        if: steps.check-changes.outputs.continue == 'true'
         run: |
           NETWORK=$(aws ecs describe-services \
             --cluster $ECS_CLUSTER \
@@ -103,7 +108,7 @@ jobs:
 
       - name: Alembicマイグレーションタスクを実行
         id: run-migration
-        if: steps.check-changes.outputs.has_changes == 'true'
+        if: steps.check-changes.outputs.continue == 'true'
         run: |
           cat << 'EOF' > overrides.json
           {
@@ -127,7 +132,7 @@ jobs:
           echo "task-arn=$TASK_ARN" >> $GITHUB_OUTPUT
 
       - name: マイグレーション完了を待機
-        if: steps.check-changes.outputs.has_changes == 'true'
+        if: steps.check-changes.outputs.continue == 'true'
         run: |
           echo "マイグレーション完了待機中..."
           aws ecs wait tasks-stopped \
@@ -136,7 +141,7 @@ jobs:
             --region $AWS_REGION
 
       - name: マイグレーション結果の確認
-        if: steps.check-changes.outputs.has_changes == 'true'
+        if: steps.check-changes.outputs.continue == 'true'
         run: |
           EXIT_CODE=$(aws ecs describe-tasks \
             --cluster $ECS_CLUSTER \
