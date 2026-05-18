@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { useNavigate } from "@tanstack/react-router"
 import { useForm } from "react-hook-form"
 import { toast } from "react-toastify"
 import { fetchMe, updateMe } from "../../api/userApi"
@@ -40,7 +39,6 @@ function gradeLabel(grade: number): string {
 }
 
 export default function StudentProfile() {
-    const navigate = useNavigate()
     const [user, setUser] = useState<User | null>(null)
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)

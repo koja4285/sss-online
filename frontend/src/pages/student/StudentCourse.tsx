@@ -113,13 +113,6 @@ export default function StudentCourse() {
     }, [courseKey])
 
     const resumeLecture = lectures.find((lecture) => lecture.status === "IN_PROGRESS") ?? lectures[0]
-    const resumeLectureIndex = resumeLecture
-        ? lectures.findIndex((lecture) => lecture.lectureKey === resumeLecture.lectureKey)
-        : -1
-    const resumeLectureLabel = resumeLectureIndex >= 0
-        ? `Lesson ${String(resumeLectureIndex + 1).padStart(2, "0")}`
-        : "Lesson --"
-    const resumeLectureKindLabel = resumeLecture?.kind === 2 ? "ドキュメント" : "動画"
     const courseStatus = courseStatusLabel(progressPercentage)
 
     if (loading) {

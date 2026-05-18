@@ -98,12 +98,6 @@ variable "apply_immediately" {
   default     = false
 }
 
-variable "allowed_cidr_blocks" {
-  description = "CIDR blocks allowed to connect to RDS on 3306"
-  type        = list(string)
-  default     = []
-}
-
 variable "app_security_group_ids" {
   description = "Application security group IDs allowed to access RDS on 3306"
   type        = list(string)

@@ -3,26 +3,12 @@ resource "aws_security_group" "rds" {
   description = "RDS MySQL access"
   vpc_id      = var.vpc_id
 
-  dynamic "ingress" {
-    for_each = var.allowed_cidr_blocks
-    content {
-      from_port   = 3306
-      to_port     = 3306
-      protocol    = "tcp"
-      cidr_blocks = [ingress.value]
-      description = "MySQL from CIDR"
-    }
-  }
-
-  dynamic "ingress" {
-    for_each = var.app_security_group_ids
-    content {
-      from_port       = 3306
-      to_port         = 3306
-      protocol        = "tcp"
-      security_groups = [ingress.value]
-      description     = "MySQL from app SG"
-    }
+  ingress {
+    from_port       = 3306
+    to_port         = 3306
+    protocol        = "tcp"
+    security_groups = [aws_security_group.ecs_tasks.id]
+    description     = "MySQL from ECS tasks"
   }
 
   egress {

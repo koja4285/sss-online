@@ -23,11 +23,6 @@ app_security_group_ids = [
   "sg-xxxxxxxx",
 ]
 
-# Optional temporary access for local migration.
-allowed_cidr_blocks = [
-  "xx.xx.xx.xx/32",
-]
-
 db_backup_retention_period = 7
 db_multi_az                = false
 deletion_protection        = true

@@ -158,3 +158,25 @@ resource "aws_iam_role_policy" "ecs_task_logs" {
     ]
   })
 }
+
+# ECS Exec (SSM) — required for interactive shell and port forwarding via SSM
+resource "aws_iam_role_policy" "ecs_task_ssm_exec" {
+  name = "${local.name_prefix}-ecs-task-ssm-exec"
+  role = aws_iam_role.ecs_task.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "ssmmessages:CreateControlChannel",
+          "ssmmessages:CreateDataChannel",
+          "ssmmessages:OpenControlChannel",
+          "ssmmessages:OpenDataChannel"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
