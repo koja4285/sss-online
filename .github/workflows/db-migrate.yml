@@ -15,6 +15,16 @@ on:
       task-definition-arn:
         description: '登録済みECSタスク定義のARN'
         value: ${{ jobs.db-migrate.outputs.task-definition-arn }}
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'ECRイメージURI (空の場合は現在デプロイ済みのイメージを使用)'
+        required: false
+        type: string
+      head_sha:
+        description: 'マイグレーション変更確認用のgit SHA (空の場合はHEADを使用)'
+        required: false
+        type: string
 
 env:
   AWS_REGION: ap-northeast-3
@@ -33,7 +43,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 2
-          ref: ${{ inputs.head_sha }}
+          ref: ${{ inputs.head_sha || github.sha }}
 
       - name: マイグレーションファイルの変更確認
         id: check-changes
@@ -64,7 +74,7 @@ jobs:
             --output json \
             | jq --arg IMAGE "${{ inputs.image }}" \
               'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
-               | .containerDefinitions[0].image = $IMAGE' \
+               | if ($IMAGE != "") then .containerDefinitions[0].image = $IMAGE else . end' \
             > task-def-updated.json
 
           TASK_DEF_ARN=$(aws ecs register-task-definition \
