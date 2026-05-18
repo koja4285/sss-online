@@ -1,0 +1,142 @@
+name: DB Migrate
+
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: '新しいECRイメージURI'
+        required: true
+        type: string
+      head_sha:
+        description: 'マイグレーション変更確認用のgit SHA'
+        required: true
+        type: string
+    outputs:
+      task-definition-arn:
+        description: '登録済みECSタスク定義のARN'
+        value: ${{ jobs.db-migrate.outputs.task-definition-arn }}
+
+env:
+  AWS_REGION: ap-northeast-3
+  ECS_CLUSTER: fastapi-tutorial-dev-cluster
+  ECS_SERVICE: fastapi-tutorial-dev-backend
+  ECS_TASK_FAMILY: fastapi-tutorial-dev-backend
+
+jobs:
+  db-migrate:
+    runs-on: ubuntu-latest
+    outputs:
+      task-definition-arn: ${{ steps.register-task-def.outputs.task-definition-arn }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          ref: ${{ inputs.head_sha }}
+
+      - name: マイグレーションファイルの変更確認
+        id: check-changes
+        run: |
+          CHANGED=$(git diff --name-only HEAD~1 HEAD -- backend/migrations/versions/ | wc -l)
+          if [ "$CHANGED" -gt "0" ]; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+            echo "マイグレーションファイルの変更を検出: $CHANGED ファイル"
+            git diff --name-only HEAD~1 HEAD -- backend/migrations/versions/
+          else
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "マイグレーションファイルの変更なし - マイグレーションをスキップ"
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: 新イメージでタスク定義を更新・登録
+        id: register-task-def
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition $ECS_TASK_FAMILY \
+            --query 'taskDefinition' \
+            --output json \
+            | jq --arg IMAGE "${{ inputs.image }}" \
+              'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+               | .containerDefinitions[0].image = $IMAGE' \
+            > task-def-updated.json
+
+          TASK_DEF_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://task-def-updated.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+          echo "task-definition-arn=$TASK_DEF_ARN" >> $GITHUB_OUTPUT
+
+      - name: ECSサービスのネットワーク設定を取得
+        id: network
+        if: steps.check-changes.outputs.has_changes == 'true'
+        run: |
+          NETWORK=$(aws ecs describe-services \
+            --cluster $ECS_CLUSTER \
+            --services $ECS_SERVICE \
+            --query 'services[0].networkConfiguration.awsvpcConfiguration' \
+            --output json)
+
+          SUBNETS=$(echo $NETWORK | jq -r '[.subnets[]] | join(",")')
+          SECURITY_GROUPS=$(echo $NETWORK | jq -r '[.securityGroups[]] | join(",")')
+          ASSIGN_PUBLIC=$(echo $NETWORK | jq -r '.assignPublicIp')
+
+          echo "subnets=$SUBNETS" >> $GITHUB_OUTPUT
+          echo "security_groups=$SECURITY_GROUPS" >> $GITHUB_OUTPUT
+          echo "assign_public_ip=$ASSIGN_PUBLIC" >> $GITHUB_OUTPUT
+
+      - name: Alembicマイグレーションタスクを実行
+        id: run-migration
+        if: steps.check-changes.outputs.has_changes == 'true'
+        run: |
+          cat << 'EOF' > overrides.json
+          {
+            "containerOverrides": [{
+              "name": "backend",
+              "command": ["alembic", "upgrade", "head"]
+            }]
+          }
+          EOF
+
+          TASK_ARN=$(aws ecs run-task \
+            --cluster $ECS_CLUSTER \
+            --task-definition ${{ steps.register-task-def.outputs.task-definition-arn }} \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ steps.network.outputs.subnets }}],securityGroups=[${{ steps.network.outputs.security_groups }}],assignPublicIp=${{ steps.network.outputs.assign_public_ip }}}" \
+            --overrides file://overrides.json \
+            --query 'tasks[0].taskArn' \
+            --output text)
+
+          echo "マイグレーションタスク起動: $TASK_ARN"
+          echo "task-arn=$TASK_ARN" >> $GITHUB_OUTPUT
+
+      - name: マイグレーション完了を待機
+        if: steps.check-changes.outputs.has_changes == 'true'
+        run: |
+          echo "マイグレーション完了待機中..."
+          aws ecs wait tasks-stopped \
+            --cluster $ECS_CLUSTER \
+            --tasks ${{ steps.run-migration.outputs.task-arn }} \
+            --region $AWS_REGION
+
+      - name: マイグレーション結果の確認
+        if: steps.check-changes.outputs.has_changes == 'true'
+        run: |
+          EXIT_CODE=$(aws ecs describe-tasks \
+            --cluster $ECS_CLUSTER \
+            --tasks ${{ steps.run-migration.outputs.task-arn }} \
+            --query 'tasks[0].containers[0].exitCode' \
+            --output text)
+
+          echo "マイグレーション終了コード: $EXIT_CODE"
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "::error::DBマイグレーション失敗 (exit code: $EXIT_CODE)"
+            exit 1
+          fi
+          echo "DBマイグレーション完了"
