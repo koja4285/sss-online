@@ -4,6 +4,7 @@ import { toast } from "react-toastify";
 import { LectureKind, StudentLectureResponse, UserLectureStatus } from "../../types/lectures";
 import { fetchStudentLecture, updateStudentLectureStatus } from "../../api/studentLectureApi";
 import { fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
+import { ProcessingStatus } from "../../types/videoProcessing";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
 import StudentBottomNav from "../../components/student/StudentBottomNav";
 
@@ -23,7 +24,7 @@ export default function StudentLecture() {
     const [signingQueryString, setSigningQueryString] = useState<string | undefined>();
     const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>();
     const [streamLoading, setStreamLoading] = useState(false);
-    const [processingStatus, setProcessingStatus] = useState<string | undefined>();
+    const [processingStatus, setProcessingStatus] = useState<ProcessingStatus | undefined>();
     const [documentUrl, setDocumentUrl] = useState<string | undefined>();
     const [documentLoading, setDocumentLoading] = useState(false);
 
@@ -59,11 +60,11 @@ export default function StudentLecture() {
                     const err = streamRes.reason;
                     const status = err?.response?.status;
                     if (status === 400) {
-                        setProcessingStatus("processing");
+                        setProcessingStatus(ProcessingStatus.PROCESSING);
                     } else if (status === 404) {
-                        setProcessingStatus("pending");
+                        setProcessingStatus(ProcessingStatus.PENDING);
                     } else {
-                        setProcessingStatus("failed");
+                        setProcessingStatus(ProcessingStatus.FAILED);
                     }
                 }
 

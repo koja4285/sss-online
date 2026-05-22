@@ -124,3 +124,33 @@ resource "aws_vpc_endpoint" "logs" {
     Name = "${local.name_prefix}-logs-endpoint"
   }
 }
+
+# Elastic IP for NAT Gateway
+resource "aws_eip" "nat" {
+  domain = "vpc"
+
+  tags = {
+    Name = "${local.name_prefix}-nat-eip"
+  }
+
+  depends_on = [aws_vpc_endpoint.logs]
+}
+
+# NAT Gateway — allows private subnets to access the internet (required for MediaConvert API calls)
+resource "aws_nat_gateway" "private" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = var.public_subnet_ids[0]
+
+  tags = {
+    Name = "${local.name_prefix}-nat-gw"
+  }
+
+  depends_on = [aws_eip.nat]
+}
+
+# Route to NAT Gateway for all internet traffic from private subnets
+resource "aws_route" "private_nat" {
+  route_table_id         = aws_route_table.private.id
+  destination_cidr_block = "0.0.0.0/0"
+  nat_gateway_id         = aws_nat_gateway.private.id
+}

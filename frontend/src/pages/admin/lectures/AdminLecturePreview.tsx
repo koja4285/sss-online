@@ -2,9 +2,13 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
-import { apiClient } from '../../../api/apiClient'
+import { fetchLecture } from '../../../api/adminLectureApi'
+import { fetchDocumentUrl, fetchStreamUrl, fetchThumbnailUrl } from '../../../api/videoStreamingApi'
 import { startVideoProcessing } from '../../../api/videoProcessingApi'
+import { ProcessingStatus } from '../../../types/videoProcessing'
 import VideoProcessingStatus from '../../../components/VideoProcessingStatus'
+import PdfSection from '../../../components/student/lecture/PdfSection'
+import VideoSection from '../../../components/student/lecture/VideoSection'
 import { Lecture, LectureKind } from '../../../types/lectures'
 
 export default function AdminLecturePreview() {
@@ -12,25 +16,84 @@ export default function AdminLecturePreview() {
     const navigate = useNavigate()
     const [lecture, setLecture] = useState<Lecture | null>(null)
     const [loading, setLoading] = useState(true)
-    const [error, setError] = useState<string | null>(null)
+    const [streamUrl, setStreamUrl] = useState<string | undefined>()
+    const [signingQueryString, setSigningQueryString] = useState<string | undefined>()
+    const [thumbnailUrl, setThumbnailUrl] = useState<string | undefined>()
+    const [streamLoading, setStreamLoading] = useState(false)
+    const [processingStatus, setProcessingStatus] = useState<ProcessingStatus | undefined>()
+    const [documentUrl, setDocumentUrl] = useState<string | undefined>()
+    const [documentLoading, setDocumentLoading] = useState(false)
     const [startingProcessing, setStartingProcessing] = useState(false)
 
     useEffect(() => {
-        const fetchLecture = async () => {
+        const load = async () => {
             try {
-                const response = await apiClient.get<Lecture>(`/admin/lectures/${lectureKey}`)
-                setLecture(response.data)
-            } catch (error) {
-                console.error('Failed to fetch lecture:', error)
+                const data = await fetchLecture(lectureKey)
+                setLecture(data)
+            } catch {
                 toast.error('講義の取得に失敗しました')
-                setError('講義の取得に失敗しました')
             } finally {
                 setLoading(false)
             }
         }
 
-        fetchLecture()
+        load()
     }, [lectureKey])
+
+    useEffect(() => {
+        if (!lecture || lecture.kind !== LectureKind.Video) return
+
+        const loadStreamUrls = async () => {
+            setStreamLoading(true)
+            try {
+                const [streamRes, thumbRes] = await Promise.allSettled([
+                    fetchStreamUrl(lecture.courseKey, lectureKey),
+                    fetchThumbnailUrl(lecture.courseKey, lectureKey),
+                ])
+
+                if (streamRes.status === 'fulfilled') {
+                    setStreamUrl(streamRes.value.url)
+                    setSigningQueryString(streamRes.value.signingQueryString)
+                } else {
+                    const err = streamRes.reason
+                    const status = err?.response?.status
+                    if (status === 400) {
+                        setProcessingStatus(ProcessingStatus.PROCESSING)
+                    } else if (status === 404) {
+                        setProcessingStatus(ProcessingStatus.PENDING)
+                    } else {
+                        setProcessingStatus(ProcessingStatus.FAILED)
+                    }
+                }
+
+                if (thumbRes.status === 'fulfilled') {
+                    setThumbnailUrl(thumbRes.value.url)
+                }
+            } finally {
+                setStreamLoading(false)
+            }
+        }
+
+        loadStreamUrls()
+    }, [lecture, lectureKey])
+
+    useEffect(() => {
+        if (!lecture || lecture.kind !== LectureKind.Document) return
+
+        const loadDocumentUrl = async () => {
+            setDocumentLoading(true)
+            try {
+                const res = await fetchDocumentUrl(lecture.courseKey, lectureKey)
+                setDocumentUrl(res.url)
+            } catch {
+                toast.error('ドキュメントの読み込みに失敗しました')
+            } finally {
+                setDocumentLoading(false)
+            }
+        }
+
+        loadDocumentUrl()
+    }, [lecture, lectureKey])
 
     const handleStartProcessing = async () => {
         if (!lecture) return
@@ -40,7 +103,6 @@ export default function AdminLecturePreview() {
             await startVideoProcessing(lecture.lectureKey)
             toast.success('動画処理を開始しました')
         } catch (error: any) {
-            console.error('Failed to start video processing:', error)
             const message = error.response?.data?.detail || '動画処理の開始に失敗しました'
             toast.error(message)
         } finally {
@@ -49,12 +111,31 @@ export default function AdminLecturePreview() {
     }
 
     if (loading) {
-        return <div className="p-4">読み込み中...</div>
+        return (
+            <div className="min-h-screen bg-background flex items-center justify-center">
+                <div className="text-center text-outline">
+                    <span className="material-symbols-outlined text-5xl mb-4 block animate-pulse">
+                        hourglass_empty
+                    </span>
+                    <p className="text-sm font-body">読み込み中...</p>
+                </div>
+            </div>
+        )
     }
 
-    if (error || !lecture) {
-        return <div className="p-4 text-red-500">{error}</div>
+    if (!lecture) {
+        return (
+            <div className="min-h-screen bg-background flex items-center justify-center">
+                <div className="text-center text-outline">
+                    <span className="material-symbols-outlined text-5xl mb-4 block">error_outline</span>
+                    <p className="text-sm font-body">講義が見つかりません</p>
+                </div>
+            </div>
+        )
     }
+
+    const isVideo = lecture.kind === LectureKind.Video
+    const isDocument = lecture.kind === LectureKind.Document
 
     return (
         <div className="container mx-auto px-4 py-8">
@@ -72,31 +153,31 @@ export default function AdminLecturePreview() {
                     </button>
                 </div>
 
-                <div className="bg-white shadow-md rounded-lg overflow-hidden">
-                    {lecture.kind === LectureKind.Video ? (
-                        <video
-                            className="w-full aspect-video"
-                            controls
-                            src={lecture.url}
-                            controlsList="nodownload"
-                        >
-                            <p>お使いのブラウザは動画の再生に対応していません。</p>
-                        </video>
-                    ) : lecture.kind === LectureKind.Document ? (
-                        <iframe
-                            src={lecture.url}
-                            className="w-full h-[800px]"
-                            title={lecture.title}
-                        />
-                    ) : (
-                        <div className="p-6">
-                            <p className="text-gray-500">未対応のコンテンツタイプです。</p>
-                        </div>
-                    )}
-                </div>
+                {isVideo && (
+                    <VideoSection
+                        streamUrl={streamUrl}
+                        signingQueryString={signingQueryString}
+                        thumbnailUrl={thumbnailUrl}
+                        title={lecture.title}
+                        loading={streamLoading}
+                        processingStatus={processingStatus}
+                    />
+                )}
+                {isDocument && (
+                    <PdfSection
+                        documentUrl={documentUrl}
+                        title={lecture.title}
+                        loading={documentLoading}
+                    />
+                )}
+                {!isVideo && !isDocument && (
+                    <div className="bg-white shadow-md rounded-lg p-6">
+                        <p className="text-gray-500">未対応のコンテンツタイプです。</p>
+                    </div>
+                )}
 
                 {/* Video Processing Section */}
-                {lecture.kind === LectureKind.Video && (
+                {isVideo && (
                     <div className="mt-6 bg-white shadow-md rounded-lg p-6">
                         <div className="flex justify-between items-center mb-4">
                             <h2 className="text-xl font-semibold">動画処理</h2>

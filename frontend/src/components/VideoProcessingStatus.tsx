@@ -16,6 +16,8 @@ import {
     VideoProcessingDetail,
 } from '../types/videoProcessing';
 
+const PS = ProcessingStatus;
+
 interface VideoProcessingStatusProps {
     lectureKey?: string;
     videoProcessingKey?: string;
@@ -57,9 +59,9 @@ export default function VideoProcessingStatus({
             }
 
             // Show toast for completed or failed status
-            if (data.status === 'completed' && processing?.status !== 'completed') {
+            if (data.status === PS.COMPLETED && processing?.status !== PS.COMPLETED) {
                 toast.success('動画の処理が完了しました！');
-            } else if (data.status === 'failed' && processing?.status !== 'failed') {
+            } else if (data.status === PS.FAILED && processing?.status !== PS.FAILED) {
                 toast.error('動画の処理が失敗しました');
             }
         } catch (error: any) {
@@ -94,8 +96,8 @@ export default function VideoProcessingStatus({
         if (autoRefresh) {
             const interval = setInterval(() => {
                 if (
-                    processing?.status === 'pending' ||
-                    processing?.status === 'processing'
+                    processing?.status === PS.PENDING ||
+                    processing?.status === PS.PROCESSING
                 ) {
                     fetchStatus();
                 }
@@ -128,7 +130,7 @@ export default function VideoProcessingStatus({
             <div className="flex items-center gap-3">
                 <StatusBadge status={processing.status} progress={processing.progress} />
 
-                {processing.status === 'failed' && (
+                {processing.status === PS.FAILED && (
                     <button
                         onClick={handleRetry}
                         disabled={retrying}
@@ -141,7 +143,7 @@ export default function VideoProcessingStatus({
             </div>
 
             {/* Progress Bar (for processing status) */}
-            {processing.status === 'processing' && processing.progress !== undefined && (
+            {processing.status === PS.PROCESSING && processing.progress !== undefined && (
                 <div className="space-y-1">
                     <div className="flex justify-between text-sm">
                         <span className="text-gray-600">進行状況</span>
@@ -166,7 +168,7 @@ export default function VideoProcessingStatus({
             )}
 
             {/* Error Message (if failed) */}
-            {processing.status === 'failed' && processing.errorMessage && (
+            {processing.status === PS.FAILED && processing.errorMessage && (
                 <div className="p-3 bg-red-50 border border-red-200 rounded-md">
                     <p className="text-sm text-red-800">
                         <strong>エラー:</strong> {processing.errorMessage}
@@ -175,7 +177,7 @@ export default function VideoProcessingStatus({
             )}
 
             {/* Output URLs (if completed) */}
-            {processing.status === 'completed' && processing.hlsUrl && (
+            {processing.status === PS.COMPLETED && processing.hlsUrl && (
                 <div className="p-3 bg-green-50 border border-green-200 rounded-md space-y-2">
                     <p className="text-sm font-medium text-green-800">処理完了</p>
                     <div className="text-xs text-gray-600">
@@ -212,23 +214,23 @@ function StatusBadge({
     status: ProcessingStatus;
     progress?: number;
 }) {
-    const configs = {
-        pending: {
+    const configs: Record<ProcessingStatus, { icon: React.ElementType; text: string; className: string }> = {
+        PENDING: {
             icon: Clock,
             text: '待機中',
             className: 'bg-yellow-100 text-yellow-800 border-yellow-300',
         },
-        processing: {
+        PROCESSING: {
             icon: Loader2,
             text: '処理中',
             className: 'bg-blue-100 text-blue-800 border-blue-300',
         },
-        completed: {
+        COMPLETED: {
             icon: CheckCircle,
             text: '完了',
             className: 'bg-green-100 text-green-800 border-green-300',
         },
-        failed: {
+        FAILED: {
             icon: XCircle,
             text: '失敗',
             className: 'bg-red-100 text-red-800 border-red-300',
@@ -243,10 +245,10 @@ function StatusBadge({
             className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${config.className}`}
         >
             <Icon
-                className={`w-4 h-4 ${status === 'processing' ? 'animate-spin' : ''}`}
+                className={`w-4 h-4 ${status === PS.PROCESSING ? 'animate-spin' : ''}`}
             />
             <span>{config.text}</span>
-            {status === 'processing' && progress !== undefined && (
+            {status === PS.PROCESSING && progress !== undefined && (
                 <span className="ml-1">({progress}%)</span>
             )}
         </div>

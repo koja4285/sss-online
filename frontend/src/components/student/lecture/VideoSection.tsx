@@ -1,4 +1,5 @@
 import React from "react";
+import { ProcessingStatus } from "../../../types/videoProcessing";
 import MaterialIcon from "../../ui/MaterialIcon";
 import HlsVideoPlayer from "./HlsVideoPlayer";
 
@@ -8,7 +9,7 @@ type VideoSectionProps = {
     thumbnailUrl?: string;
     title: string;
     loading?: boolean;
-    processingStatus?: string;
+    processingStatus?: ProcessingStatus;
 };
 
 const VideoSection: React.FC<VideoSectionProps> = ({
@@ -49,12 +50,12 @@ const VideoSection: React.FC<VideoSectionProps> = ({
     return (
         <section className="relative aspect-video w-full overflow-hidden bg-on-surface flex items-center justify-center">
             <div className="text-center text-white">
-                {processingStatus === "processing" || processingStatus === "pending" ? (
+                {processingStatus === ProcessingStatus.PROCESSING || processingStatus === ProcessingStatus.PENDING ? (
                     <>
                         <MaterialIcon name="sync" size="xl" className="animate-spin" />
                         <p className="text-sm font-label mt-2">動画処理中...</p>
                     </>
-                ) : processingStatus === "failed" ? (
+                ) : processingStatus === ProcessingStatus.FAILED ? (
                     <>
                         <MaterialIcon name="error_outline" size="xl" />
                         <p className="text-sm font-label mt-2">動画処理に失敗しました</p>

@@ -3,7 +3,14 @@
  * Types for video transcoding and processing workflows
  */
 
-export type ProcessingStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export const ProcessingStatus = {
+    PENDING: 'PENDING',
+    PROCESSING: 'PROCESSING',
+    COMPLETED: 'COMPLETED',
+    FAILED: 'FAILED',
+} as const;
+
+export type ProcessingStatus = typeof ProcessingStatus[keyof typeof ProcessingStatus];
 
 export interface VideoProcessing {
     videoProcessingKey: string;
