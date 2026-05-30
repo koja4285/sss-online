@@ -22,7 +22,6 @@ __pycache__/
 *.pyo
 
 # IDE files
-.vscode/
 .idea/
 *.swp
 *.swo
