@@ -203,3 +203,25 @@ def get_latest_by_lecture_id(db: Session, lecture_id: int) -> Optional[VideoProc
         .order_by(desc(VideoProcessing.updated_date))
         .first()
     )
+
+
+def get_latest_processing_status_by_lecture_ids(
+    db: Session, lecture_ids: List[int]
+) -> dict[int, ProcessingStatus]:
+    """Batch-fetch the latest video processing status for a list of lecture IDs.
+
+    Returns a dict mapping lecture_id → ProcessingStatus (most recent record per lecture).
+    """
+    if not lecture_ids:
+        return {}
+    rows = (
+        db.query(VideoProcessing)
+        .filter(VideoProcessing.lecture_id.in_(lecture_ids))
+        .order_by(VideoProcessing.lecture_id, desc(VideoProcessing.created_date))
+        .all()
+    )
+    result: dict[int, ProcessingStatus] = {}
+    for row in rows:
+        if row.lecture_id not in result:
+            result[row.lecture_id] = row.status
+    return result

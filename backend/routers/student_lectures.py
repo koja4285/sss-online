@@ -1,6 +1,7 @@
 from typing import List, Optional
 
 from auth.auth import get_current_user
+from crud import video_processing_crud
 from crud.key_utils import resolve_key, resolve_keys_batch
 from db import get_db
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -14,6 +15,7 @@ from models.user_lecture import (
     UserLectureStatusUpdate,
 )
 from models.user import User
+from models.video_processing import ProcessingStatus
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
@@ -29,6 +31,7 @@ def _build_lecture_response(
     course_key_map: dict[int, str] | None = None,
     lecture_key_map: dict[int, str] | None = None,
     lecture_status_map: dict[int, UserLectureStatus] | None = None,
+    processing_status_map: dict[int, ProcessingStatus] | None = None,
 ) -> StudentLectureResponse:
     if course_key_map and lecture.course_id in course_key_map:
         course_key = course_key_map[lecture.course_id]
@@ -62,6 +65,9 @@ def _build_lecture_response(
         created_date=lecture.created_date,
         updated_date=lecture.updated_date,
         status=lecture_status_map.get(lecture.id) if lecture_status_map else None,
+        video_processing_status=processing_status_map.get(lecture.id)
+        if processing_status_map
+        else None,
     )
 
 
@@ -107,6 +113,14 @@ def list_student_lectures(
             if row.lecture_id is not None
         }
 
+    # Batch fetch latest video processing status for video lectures
+    video_lecture_ids = [lecture.id for lecture in lectures if lecture.kind == 1]
+    processing_status_map = (
+        video_processing_crud.get_latest_processing_status_by_lecture_ids(
+            db, video_lecture_ids
+        )
+    )
+
     completed_count = (
         db.query(UserLecture)
         .filter(
@@ -128,6 +142,7 @@ def list_student_lectures(
             course_key_map,
             lecture_key_map,
             lecture_status_map,
+            processing_status_map,
         )
         for lecture in lectures
     ]
@@ -206,6 +221,16 @@ def list_in_progress_lectures(
         if row.lecture_id is not None
     }
 
+    # Batch fetch latest video processing status for video lectures
+    video_lecture_ids_ip = [
+        lecture.id for lecture in ordered_lectures if lecture.kind == 1
+    ]
+    processing_status_map_ip = (
+        video_processing_crud.get_latest_processing_status_by_lecture_ids(
+            db, video_lecture_ids_ip
+        )
+    )
+
     return [
         _build_lecture_response(
             db,
@@ -213,6 +238,7 @@ def list_in_progress_lectures(
             course_key_map,
             lecture_key_map,
             lecture_status_map,
+            processing_status_map_ip,
         )
         for lecture in ordered_lectures
     ]
@@ -237,7 +263,19 @@ def get_student_lecture(
     lecture_status_map = (
         {lecture.id: user_lecture_row.status} if user_lecture_row is not None else None
     )
-    return _build_lecture_response(db, lecture, lecture_status_map=lecture_status_map)
+    processing_status_map: dict[int, ProcessingStatus] = {}
+    if lecture.kind == 1:
+        processing = video_processing_crud.get_video_processing_by_lecture(
+            db, lecture.id
+        )
+        if processing:
+            processing_status_map[lecture.id] = processing.status
+    return _build_lecture_response(
+        db,
+        lecture,
+        lecture_status_map=lecture_status_map,
+        processing_status_map=processing_status_map,
+    )
 
 
 def _update_user_lecture_status(

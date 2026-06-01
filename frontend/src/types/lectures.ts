@@ -1,3 +1,5 @@
+import { ProcessingStatus } from './videoProcessing'
+
 export enum LectureKind {
     Video = 1,
     Document = 2,
@@ -17,6 +19,7 @@ export interface Lecture {
     sortNo: number;
     createdDate: string;
     updatedDate?: string;
+    videoProcessingStatus?: ProcessingStatus;
 }
 
 export type UserLectureStatus = "IN_PROGRESS" | "COMPLETED";

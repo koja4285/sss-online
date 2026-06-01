@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from models import course
+from models.video_processing import ProcessingStatus
 
 
 class Lecture(Base):
@@ -81,6 +82,7 @@ class LectureResponse(CamelModel):
     sort_no: int
     created_date: datetime
     updated_date: Optional[datetime]
+    video_processing_status: Optional[ProcessingStatus] = None
 
     model_config = ConfigDict(from_attributes=True)
 

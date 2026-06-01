@@ -215,6 +215,37 @@ def list_video_processing(
     return [_build_processing_response(db, p) for p in processing_list]
 
 
+@router.post("/lecture/{lecture_key}/retry", response_model=VideoProcessingResponse)
+def retry_processing_by_lecture(
+    lecture_key: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    """Retry the latest failed video processing job for a lecture by lecture key."""
+    lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
+    processing = video_processing_crud.get_video_processing_by_lecture(db, lecture.id)
+
+    if not processing:
+        raise HTTPException(
+            status_code=404, detail="この講義の処理記録が見つかりません"
+        )
+    if processing.status in [ProcessingStatus.PENDING, ProcessingStatus.PROCESSING]:
+        raise HTTPException(status_code=400, detail="処理は既に進行中です")
+    if processing.status == ProcessingStatus.COMPLETED:
+        raise HTTPException(status_code=400, detail="動画は既に処理済みです")
+
+    if not lecture.url:
+        raise HTTPException(
+            status_code=400, detail="講義または動画ファイルが見つかりません"
+        )
+
+    processing = mediaconvert_service.retry_processing(
+        db, processing, lecture, background_tasks
+    )
+    return _build_processing_response(db, processing)
+
+
 @router.post("/{video_processing_key}/retry", response_model=VideoProcessingResponse)
 def retry_failed_processing(
     video_processing_key: str,

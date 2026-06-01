@@ -4,6 +4,7 @@ import { fetchStudentCourses } from "../../api/studentCourseApi"
 import { fetchStudentLectures } from "../../api/studentLectureApi"
 import type { Course } from "../../types/courses"
 import type { LectureKind, StudentLectureResponse, UserLectureStatus } from "../../types/lectures"
+import { toast } from "react-toastify"
 import StudentBottomNav from "../../components/student/StudentBottomNav"
 
 function lectureIcon(kind?: LectureKind) {
@@ -13,6 +14,14 @@ function lectureIcon(kind?: LectureKind) {
         default: // Video or undefined
             return "videocam"
     }
+}
+
+function isVideoReady(lecture: StudentLectureResponse): boolean {
+    // Non-video lectures are always accessible
+    if (lecture.kind !== 1) return true
+    // Video lectures are ready only when processing is COMPLETED or no processing record exists
+    const s = lecture.videoProcessingStatus
+    return !s || s === 'COMPLETED'
 }
 
 function lectureStatusLabel(status?: UserLectureStatus) {
@@ -185,7 +194,7 @@ export default function StudentCourse() {
                 </section>
 
                 {/* Primary CTA */}
-                {resumeLecture && (
+                {resumeLecture && isVideoReady(resumeLecture) && (
                     <div className="mb-10 px-2">
                         <button
                             className="w-full py-4 rounded-xl bg-gradient-to-br from-primary to-primary-container text-on-primary font-headline font-bold text-lg shadow-xl shadow-primary/10 transition-all active:scale-[0.98] flex items-center justify-center gap-3"
@@ -225,44 +234,57 @@ export default function StudentCourse() {
                         </div>
                     ) : (
                         <div className="space-y-3">
-                            {lectures.map((lecture, index) => (
-                                <button
-                                    key={lecture.lectureKey}
-                                    type="button"
-                                    className={`w-full group ${lectureItemClassName(lecture.status)}`}
-                                    onClick={() =>
-                                        navigate({
-                                            to: "/student/course/$courseKey/$lectureKey",
-                                            params: { courseKey, lectureKey: lecture.lectureKey },
-                                        })
-                                    }
-                                >
-                                    <div className={lectureLeadingIconWrapperClassName(lecture.status)}>
-                                        <span className="material-symbols-outlined">{lectureLeadingIcon(lecture.status)}</span>
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center justify-between gap-2 mb-0.5">
-                                            <p className={lectureLabelClassName(lecture.status)}>
-                                                {lectureLabelText(lecture.status, index)}
-                                            </p>
-                                            <span
-                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${lectureStatusClassName(lecture.status)}`}
-                                            >
-                                                {lectureStatusLabel(lecture.status)}
-                                            </span>
+                            {lectures.map((lecture, index) => {
+                                const ready = isVideoReady(lecture)
+                                return (
+                                    <button
+                                        key={lecture.lectureKey}
+                                        type="button"
+                                        className={`w-full group ${lectureItemClassName(lecture.status)} ${!ready ? 'opacity-60 cursor-not-allowed' : ''}`}
+                                        onClick={() => {
+                                            if (!ready) {
+                                                toast.info('この動画はまだ準備中です。しばらくお待ちください。')
+                                                return
+                                            }
+                                            navigate({
+                                                to: "/student/course/$courseKey/$lectureKey",
+                                                params: { courseKey, lectureKey: lecture.lectureKey },
+                                            })
+                                        }}
+                                    >
+                                        <div className={lectureLeadingIconWrapperClassName(lecture.status)}>
+                                            <span className="material-symbols-outlined">{lectureLeadingIcon(lecture.status)}</span>
                                         </div>
-                                        <h4 className={lectureTitleClassName(lecture.status)}>{lecture.title}</h4>
-                                        <div className="flex items-center gap-2 mt-1">
-                                            <span className="material-symbols-outlined text-[14px] text-on-surface-variant/40">
-                                                {lectureIcon(lecture.kind)}
-                                            </span>
-                                            <span className="text-xs text-on-surface-variant/60">
-                                                {lecture.kind === 2 ? "ドキュメント" : "動画"}
-                                            </span>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center justify-between gap-2 mb-0.5">
+                                                <p className={lectureLabelClassName(lecture.status)}>
+                                                    {lectureLabelText(lecture.status, index)}
+                                                </p>
+                                                {!ready ? (
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-surface-container-highest text-on-surface-variant/60">
+                                                        準備中
+                                                    </span>
+                                                ) : (
+                                                    <span
+                                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${lectureStatusClassName(lecture.status)}`}
+                                                    >
+                                                        {lectureStatusLabel(lecture.status)}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <h4 className={lectureTitleClassName(lecture.status)}>{lecture.title}</h4>
+                                            <div className="flex items-center gap-2 mt-1">
+                                                <span className="material-symbols-outlined text-[14px] text-on-surface-variant/40">
+                                                    {lectureIcon(lecture.kind)}
+                                                </span>
+                                                <span className="text-xs text-on-surface-variant/60">
+                                                    {lecture.kind === 2 ? "ドキュメント" : "動画"}
+                                                </span>
+                                            </div>
                                         </div>
-                                    </div>
-                                </button>
-                            ))}
+                                    </button>
+                                )
+                            })}
                         </div>
                     )}
                 </section>

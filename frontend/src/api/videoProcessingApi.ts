@@ -99,3 +99,16 @@ export const deleteProcessingRecord = async (
 ): Promise<void> => {
     await apiClient.delete(`${VIDEO_PROCESSING_API}/${videoProcessingKey}`);
 };
+
+/**
+ * Retry the latest failed video processing job for a lecture by lecture key
+ */
+export const retryProcessingByLectureKey = async (
+    lectureKey: string
+): Promise<VideoProcessing> => {
+    const response = await apiClient.post<VideoProcessing>(
+        `${VIDEO_PROCESSING_API}/lecture/${lectureKey}/retry`
+    );
+    return response.data;
+};
+
