@@ -67,7 +67,7 @@ function getProcessingStatusBadge(kind?: LectureKind, status?: ProcessingStatus)
     if (!status) return { label: '未処理', className: 'bg-surface-container-high text-on-surface-variant' }
     switch (status) {
         case ProcessingStatus.COMPLETED:
-            return { label: '準備完了', className: 'bg-tertiary-container/40 text-tertiary' }
+            return { label: '準備完了', className: 'bg-green-100 text-green-700' }
         case ProcessingStatus.PROCESSING:
             return { label: '変換中', className: 'bg-primary-container/30 text-primary', spinning: true }
         case ProcessingStatus.PENDING:
@@ -239,7 +239,6 @@ export default function AdminLectures() {
                                         <th className="px-6 py-4 font-semibold w-16">#</th>
                                         <th className="px-6 py-4 font-semibold">講義タイトル</th>
                                         <th className="px-6 py-4 font-semibold text-center">タイプ</th>
-                                        <th className="px-6 py-4 font-semibold text-center">動画状態</th>
                                         <th className="px-6 py-4 font-semibold">ファイル</th>
                                         <th className="px-6 py-4 font-semibold">更新日</th>
                                         <th className="px-8 py-4 font-semibold text-right">アクション</th>
@@ -273,7 +272,7 @@ export default function AdminLectures() {
                                                     </div>
                                                 </td>
                                                 <td className="px-6 py-5">
-                                                    <div className="flex justify-center gap-1.5">
+                                                    <div className="flex items-center justify-center gap-1.5">
                                                         {typeIcons.map((t, i) => (
                                                             <span
                                                                 key={i}
@@ -283,32 +282,30 @@ export default function AdminLectures() {
                                                                 {t.icon}
                                                             </span>
                                                         ))}
-                                                    </div>
-                                                </td>
-                                                <td className="px-6 py-5">
-                                                    {(() => {
-                                                        const badge = getProcessingStatusBadge(lecture.kind, lecture.videoProcessingStatus)
-                                                        if (!badge) return <span className="text-on-surface-variant/40">—</span>
-                                                        return (
-                                                            <div className="flex items-center justify-center gap-1.5">
-                                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${badge.className}`}>
-                                                                    {badge.spinning && (
-                                                                        <span className="material-symbols-outlined text-[10px] animate-spin mr-0.5">progress_activity</span>
+                                                        {(() => {
+                                                            const badge = getProcessingStatusBadge(lecture.kind, lecture.videoProcessingStatus)
+                                                            if (!badge) return null
+                                                            return (
+                                                                <div className="flex items-center gap-1">
+                                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${badge.className}`}>
+                                                                        {badge.spinning && (
+                                                                            <span className="material-symbols-outlined text-[10px] animate-spin mr-0.5">progress_activity</span>
+                                                                        )}
+                                                                        {badge.label}
+                                                                    </span>
+                                                                    {badge.retry && (
+                                                                        <button
+                                                                            className="p-1 rounded hover:bg-error-container/20 text-error transition-all"
+                                                                            title="処理を再開"
+                                                                            onClick={() => handleRetryProcessing(lecture)}
+                                                                        >
+                                                                            <span className="material-symbols-outlined text-sm">restart_alt</span>
+                                                                        </button>
                                                                     )}
-                                                                    {badge.label}
-                                                                </span>
-                                                                {badge.retry && (
-                                                                    <button
-                                                                        className="p-1 rounded hover:bg-error-container/20 text-error transition-all"
-                                                                        title="処理を再開"
-                                                                        onClick={() => handleRetryProcessing(lecture)}
-                                                                    >
-                                                                        <span className="material-symbols-outlined text-sm">restart_alt</span>
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                        )
-                                                    })()}
+                                                                </div>
+                                                            )
+                                                        })()}
+                                                    </div>
                                                 </td>
                                                 <td className="px-6 py-5 text-on-surface-variant text-xs max-w-[200px] truncate">
                                                     {lecture.fileName ?? '—'}

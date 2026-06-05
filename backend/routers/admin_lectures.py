@@ -99,6 +99,18 @@ def list_lectures(
         )
     )
 
+    # Sync status from MediaConvert for in-progress jobs (status update on read)
+    active_statuses = {ProcessingStatus.PENDING, ProcessingStatus.PROCESSING}
+    for lecture_id, proc_status in list(processing_status_map.items()):
+        if proc_status in active_statuses:
+            processing = video_processing_crud.get_video_processing_by_lecture(
+                db, lecture_id
+            )
+            if processing:
+                result = mediaconvert_service.sync_job_status(db, processing)
+                if "status" in result:
+                    processing_status_map[lecture_id] = result["status"]
+
     return [
         _build_lecture_response(
             db, lecture, course_key_map, lecture_key_map, processing_status_map
