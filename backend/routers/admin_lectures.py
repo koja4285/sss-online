@@ -2,12 +2,14 @@ from typing import List, Optional
 import uuid
 
 from auth.auth import require_admin
+from crud import video_processing_crud
 from crud.key_utils import resolve_key, resolve_keys_batch
 from db import get_db
 from services.mediaconvert_service import mediaconvert_service
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from models.course import Course
 from models.lecture import Lecture, LectureCreate, LectureResponse, LectureUpdate
+from models.video_processing import ProcessingStatus
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -22,6 +24,7 @@ def _build_lecture_response(
     lecture: Lecture,
     course_key_map: dict[int, str] | None = None,
     lecture_key_map: dict[int, str] | None = None,
+    processing_status_map: dict[int, ProcessingStatus] | None = None,
 ) -> LectureResponse:
     """Build a LectureResponse from a Lecture model, resolving FK keys."""
     # Resolve course key
@@ -57,6 +60,9 @@ def _build_lecture_response(
         sort_no=lecture.sort_no,
         created_date=lecture.created_date,
         updated_date=lecture.updated_date,
+        video_processing_status=processing_status_map.get(lecture.id)
+        if processing_status_map
+        else None,
     )
 
 
@@ -85,8 +91,30 @@ def list_lectures(
     )
     course_key_map = {db_course.id: db_course.course_key}
 
+    # Batch fetch latest video processing status for video lectures
+    video_lecture_ids = [lecture.id for lecture in lectures if lecture.kind == 1]
+    processing_status_map = (
+        video_processing_crud.get_latest_processing_status_by_lecture_ids(
+            db, video_lecture_ids
+        )
+    )
+
+    # Sync status from MediaConvert for in-progress jobs (status update on read)
+    active_statuses = {ProcessingStatus.PENDING, ProcessingStatus.PROCESSING}
+    for lecture_id, proc_status in list(processing_status_map.items()):
+        if proc_status in active_statuses:
+            processing = video_processing_crud.get_video_processing_by_lecture(
+                db, lecture_id
+            )
+            if processing:
+                result = mediaconvert_service.sync_job_status(db, processing)
+                if "status" in result:
+                    processing_status_map[lecture_id] = result["status"]
+
     return [
-        _build_lecture_response(db, lecture, course_key_map, lecture_key_map)
+        _build_lecture_response(
+            db, lecture, course_key_map, lecture_key_map, processing_status_map
+        )
         for lecture in lectures
     ]
 
@@ -98,7 +126,16 @@ def get_lecture(
     admin: dict = Depends(require_admin),
 ):
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
-    return _build_lecture_response(db, lecture)
+    processing_status_map: dict[int, ProcessingStatus] = {}
+    if lecture.kind == 1:
+        processing = video_processing_crud.get_video_processing_by_lecture(
+            db, lecture.id
+        )
+        if processing:
+            processing_status_map[lecture.id] = processing.status
+    return _build_lecture_response(
+        db, lecture, processing_status_map=processing_status_map
+    )
 
 
 @router.post("", response_model=LectureResponse, status_code=status.HTTP_201_CREATED)
