@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from models.lecture import Lecture
 from models.user import User
@@ -335,6 +336,133 @@ class TestListVideoProcessing:
         keys = {item["videoProcessingKey"] for item in data}
         assert SEED_VP_COMPLETED_KEY in keys
         assert SEED_VP_FAILED_KEY not in keys
+
+
+# ===================================================================
+# POST /admin/video-processing/lecture/{lecture_key}/retry
+# ===================================================================
+class TestRetryLectureVideoProcessing:
+    def test_retry_lecture_success(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_vp_failed: VideoProcessing,
+        mock_bg_tasks: Mock,
+    ) -> None:
+        """Retry processing for a failed lecture by lecture_key."""
+        resp = test_client.post(
+            f"{BASE_URL}/lecture/{SEED_LECTURE_WITH_VIDEO_KEY}/retry"
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["lectureKey"] == SEED_LECTURE_WITH_VIDEO_KEY
+        assert data["status"] == "PENDING"
+        mock_bg_tasks.assert_called_once()
+        assert mock_bg_tasks.call_args[0][0].__name__ == "_start_mediaconvert_job"
+
+    def test_retry_lecture_no_processing_record(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_lecture_with_video: Lecture,
+        mock_bg_tasks: Mock,
+    ) -> None:
+        """Retry when lecture exists but has no processing record → 404."""
+        resp = test_client.post(
+            f"{BASE_URL}/lecture/{SEED_LECTURE_WITH_VIDEO_KEY}/retry"
+        )
+        assert resp.status_code == 404
+        assert "この講義の処理記録が見つかりません" in resp.json()["detail"]
+
+    def test_retry_lecture_already_pending(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_vp_pending: VideoProcessing,
+        mock_bg_tasks: Mock,
+    ) -> None:
+        """Retry when processing is already PENDING → 400."""
+        resp = test_client.post(
+            f"{BASE_URL}/lecture/{SEED_LECTURE_WITH_VIDEO_KEY}/retry"
+        )
+        assert resp.status_code == 400
+        assert "処理は既に進行中です" in resp.json()["detail"]
+
+    def test_retry_lecture_already_processing(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_vp_active: VideoProcessing,
+        mock_bg_tasks: Mock,
+    ) -> None:
+        """Retry when processing is already PROCESSING → 400."""
+        resp = test_client.post(
+            f"{BASE_URL}/lecture/{SEED_LECTURE_WITH_VIDEO_KEY}/retry"
+        )
+        assert resp.status_code == 400
+        assert "処理は既に進行中です" in resp.json()["detail"]
+
+    def test_retry_lecture_already_completed(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_vp_completed: VideoProcessing,
+        mock_bg_tasks: Mock,
+    ) -> None:
+        """Retry when processing is already COMPLETED → 400."""
+        resp = test_client.post(
+            f"{BASE_URL}/lecture/{SEED_LECTURE_WITH_VIDEO_KEY}/retry"
+        )
+        assert resp.status_code == 400
+        assert "動画は既に処理済みです" in resp.json()["detail"]
+
+    def test_retry_lecture_no_video_file(
+        self,
+        test_client: TestClient,
+        seed_vp_failed: VideoProcessing,
+        db_session: Session,
+    ) -> None:
+        """Retry when lecture has no video URL → 400.
+
+        This test manually updates the lecture URL to None to simulate the error case.
+        """
+        # Find the lecture associated with seed_vp_failed and clear its URL
+        lecture = (
+            db_session.query(Lecture)
+            .filter(Lecture.id == seed_vp_failed.lecture_id)
+            .first()
+        )
+        if lecture:
+            lecture.url = None
+            db_session.commit()
+        db_session.close()
+
+        resp = test_client.post(
+            f"{BASE_URL}/lecture/{SEED_LECTURE_WITH_VIDEO_KEY}/retry"
+        )
+        assert resp.status_code == 400
+        assert "講義または動画ファイルが見つかりません" in resp.json()["detail"]
+
+    def test_retry_lecture_not_found(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        mock_bg_tasks: Mock,
+    ) -> None:
+        """Retry with non-existent lecture_key → 404."""
+        fake_key = "00000000-0000-4000-c000-999999999999"
+        resp = test_client.post(f"{BASE_URL}/lecture/{fake_key}/retry")
+        assert resp.status_code == 404
+
+    def test_retry_lecture_invalid_key(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        mock_bg_tasks: Mock,
+    ) -> None:
+        """Retry with invalid lecture_key format → 422."""
+        resp = test_client.post(f"{BASE_URL}/lecture/not-a-uuid/retry")
+        assert resp.status_code == 422
 
 
 # ===================================================================
