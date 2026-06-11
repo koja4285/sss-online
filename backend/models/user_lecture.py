@@ -121,6 +121,5 @@ class UserLecture(Base):
         "TotalWatchDurationSeconds",
         Integer,
         nullable=False,
-        default=0,
         server_default="0",
     )
