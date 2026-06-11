@@ -1,11 +1,13 @@
 import enum
 from datetime import datetime
+from decimal import Decimal
 from typing import List, Optional
 
 from db import Base
 from fastapi_camelcase import CamelModel
 from models.lecture import LectureListWithProgressResponse, LectureResponse
-from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey
+from pydantic import Field
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Integer, Numeric
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -19,8 +21,34 @@ class UserLectureStatusUpdate(CamelModel):
     status: UserLectureStatus
 
 
+class LectureProgressUpdate(CamelModel):
+    watch_time_seconds: int = Field(..., ge=0)
+    progress_percentage: float = Field(..., ge=0, le=100)
+
+
+class DocumentProgressUpdate(CamelModel):
+    page_number: int = Field(..., ge=1)
+    total_pages: int = Field(..., ge=1)
+
+
+class LectureProgressResponse(CamelModel):
+    watch_time_seconds: int = 0
+    progress_percentage: float = 0.0
+    review_count: int = 0
+    last_reviewed_date: Optional[datetime] = None
+    status: Optional[UserLectureStatus] = None
+    total_watch_duration_seconds: int = 0
+
+
+class LectureProgressUpdateResponse(CamelModel):
+    status: UserLectureStatus
+    is_auto_completed: bool = False
+
+
 class StudentLectureResponse(LectureResponse):
     status: Optional[UserLectureStatus] = None
+    last_watched_position: Optional[int] = None
+    last_watched_progress_percentage: Optional[float] = None
 
 
 class StudentLectureListWithProgressResponse(LectureListWithProgressResponse):
@@ -73,4 +101,26 @@ class UserLecture(Base):
         onupdate=func.now(),
         server_default=func.now(),
         nullable=True,
+    )
+    watch_time_seconds: Mapped[int] = mapped_column(
+        "WatchTimeSeconds", Integer, nullable=False, default=0, server_default="0"
+    )
+    progress_percentage: Mapped[Decimal] = mapped_column(
+        "ProgressPercentage",
+        Numeric(5, 2),
+        nullable=False,
+        server_default="0.00",
+    )
+    review_count: Mapped[int] = mapped_column(
+        "ReviewCount", Integer, nullable=False, default=0, server_default="0"
+    )
+    last_reviewed_date: Mapped[Optional[datetime]] = mapped_column(
+        "LastReviewedDate", DateTime(timezone=True), nullable=True
+    )
+    total_watch_duration_seconds: Mapped[int] = mapped_column(
+        "TotalWatchDurationSeconds",
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
