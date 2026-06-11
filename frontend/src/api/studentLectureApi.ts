@@ -1,4 +1,6 @@
 import {
+    AutoCompleteResult,
+    LectureProgressResponse,
     StudentLectureListWithProgressResponse,
     StudentLectureResponse,
     UserLectureStatus,
@@ -30,5 +32,38 @@ export const updateStudentLectureStatus = async (
     const response = await apiClient.patch<StudentLectureResponse>(endpoints.studentLectureDetail(lectureKey), {
         status,
     })
+    return response.data
+}
+
+export const postLectureProgress = async (
+    lectureKey: string,
+    watchTimeSeconds: number,
+    progressPercentage: number,
+): Promise<AutoCompleteResult> => {
+    const response = await apiClient.post<AutoCompleteResult>(
+        endpoints.studentLectureProgress(lectureKey),
+        { watchTimeSeconds, progressPercentage },
+    )
+    return response.data
+}
+
+export const getLectureProgress = async (
+    lectureKey: string,
+): Promise<LectureProgressResponse> => {
+    const response = await apiClient.get<LectureProgressResponse>(
+        endpoints.studentLectureProgress(lectureKey),
+    )
+    return response.data
+}
+
+export const postDocumentProgress = async (
+    lectureKey: string,
+    pageNumber: number,
+    totalPages: number,
+): Promise<AutoCompleteResult> => {
+    const response = await apiClient.post<AutoCompleteResult>(
+        endpoints.studentLectureDocumentProgress(lectureKey),
+        { pageNumber, totalPages },
+    )
     return response.data
 }

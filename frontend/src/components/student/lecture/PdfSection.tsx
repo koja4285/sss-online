@@ -2,7 +2,9 @@ import React, { useState, useRef, useCallback } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
+import { toast } from "react-toastify";
 import MaterialIcon from "../../ui/MaterialIcon";
+import { postDocumentProgress } from "../../../api/studentLectureApi";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -13,26 +15,54 @@ type PdfSectionProps = {
     documentUrl?: string;
     title: string;
     loading?: boolean;
+    lectureKey?: string;
+    onAutoComplete?: () => void;
 };
 
 const PdfSection: React.FC<PdfSectionProps> = ({
     documentUrl,
     title,
     loading,
+    lectureKey,
+    onAutoComplete,
 }) => {
     const [numPages, setNumPages] = useState<number>(0);
     const [currentPage, setCurrentPage] = useState(1);
     const [scale, setScale] = useState(1.0);
     const [pageWidth, setPageWidth] = useState<number | undefined>(undefined);
     const containerRef = useRef<HTMLDivElement>(null);
+    const autoCompletedRef = useRef<boolean>(false);
 
     const onDocumentLoadSuccess = useCallback(({ numPages }: { numPages: number }) => {
         setNumPages(numPages);
         setCurrentPage(1);
+        autoCompletedRef.current = false;
         if (containerRef.current) {
             setPageWidth(containerRef.current.clientWidth);
         }
     }, []);
+
+    const handlePageChange = useCallback(async (newPage: number) => {
+        setCurrentPage(newPage);
+        if (
+            !autoCompletedRef.current &&
+            lectureKey &&
+            numPages > 0 &&
+            newPage >= numPages
+        ) {
+            autoCompletedRef.current = true;
+            try {
+                const result = await postDocumentProgress(lectureKey, newPage, numPages);
+                if (result.isAutoCompleted) {
+                    toast.success("ドキュメントが自動完了しました");
+                    onAutoComplete?.();
+                }
+            } catch (error) {
+                console.error("Failed to post document progress:", error);
+                autoCompletedRef.current = false;
+            }
+        }
+    }, [lectureKey, numPages, onAutoComplete]);
 
     // Loading state
     if (loading) {
@@ -134,7 +164,7 @@ const PdfSection: React.FC<PdfSectionProps> = ({
                     {numPages > 0 && (
                         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-on-surface/80 backdrop-blur text-white px-4 py-1 rounded-full text-xs font-label flex items-center gap-2 z-10">
                             <button
-                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
                                 disabled={currentPage <= 1}
                                 className="disabled:opacity-40"
                             >
@@ -142,7 +172,7 @@ const PdfSection: React.FC<PdfSectionProps> = ({
                             </button>
                             <span>{currentPage} / {numPages}</span>
                             <button
-                                onClick={() => setCurrentPage((p) => Math.min(numPages, p + 1))}
+                                onClick={() => handlePageChange(Math.min(numPages, currentPage + 1))}
                                 disabled={currentPage >= numPages}
                                 className="disabled:opacity-40"
                             >

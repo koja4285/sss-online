@@ -25,6 +25,8 @@ export const endpoints = {
     studentLectures: "/student/lectures",
     studentLecturesInProgress: "/student/lectures/in-progress",
     studentLectureDetail: (key: string) => `/student/lectures/${key}`,
+    studentLectureProgress: (key: string) => `/student/lectures/${key}/progress`,
+    studentLectureDocumentProgress: (key: string) => `/student/lectures/${key}/document-progress`,
     studentCourses: "/student/courses",
     // Video Streaming endpoints
     streamUrl: (courseKey: string, lectureKey: string) =>

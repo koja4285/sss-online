@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { toast } from "react-toastify";
-import { LectureKind, StudentLectureResponse, UserLectureStatus } from "../../types/lectures";
-import { fetchStudentLecture, updateStudentLectureStatus } from "../../api/studentLectureApi";
+import { LectureKind, LectureProgressResponse, StudentLectureResponse, UserLectureStatus } from "../../types/lectures";
+import { fetchStudentLecture, getLectureProgress, updateStudentLectureStatus } from "../../api/studentLectureApi";
 import { fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
 import { ProcessingStatus } from "../../types/videoProcessing";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
@@ -27,6 +27,7 @@ export default function StudentLecture() {
     const [processingStatus, setProcessingStatus] = useState<ProcessingStatus | undefined>();
     const [documentUrl, setDocumentUrl] = useState<string | undefined>();
     const [documentLoading, setDocumentLoading] = useState(false);
+    const [lectureProgress, setLectureProgress] = useState<LectureProgressResponse | null>(null);
 
     useEffect(() => {
         const load = async () => {
@@ -115,6 +116,19 @@ export default function StudentLecture() {
         markLectureInProgress();
     }, [lecture, lectureKey]);
 
+    useEffect(() => {
+        if (!lecture) return;
+        const loadProgress = async () => {
+            try {
+                const progress = await getLectureProgress(lectureKey);
+                setLectureProgress(progress);
+            } catch {
+                // 進捗取得に失敗してもページは継続表示
+            }
+        };
+        loadProgress();
+    }, [lecture, lectureKey]);
+
     const handleLectureStatusUpdated = (status?: UserLectureStatus) => {
         if (!status) return;
         setLecture((prevLecture) => {
@@ -125,6 +139,13 @@ export default function StudentLecture() {
             };
         });
     };
+
+    const handleAutoComplete = useCallback(() => {
+        setLecture((prevLecture) => {
+            if (!prevLecture) return prevLecture;
+            return { ...prevLecture, status: "COMPLETED" };
+        });
+    }, []);
 
     if (loading) {
         return (
@@ -171,6 +192,9 @@ export default function StudentLecture() {
                                 title={lecture.title}
                                 loading={streamLoading}
                                 processingStatus={processingStatus}
+                                lectureKey={lectureKey}
+                                initialPosition={lectureProgress?.watchTimeSeconds}
+                                onAutoComplete={handleAutoComplete}
                             />
                         )}
                         {isDocument && (
@@ -178,6 +202,8 @@ export default function StudentLecture() {
                                 documentUrl={documentUrl}
                                 title={lecture.title}
                                 loading={documentLoading}
+                                lectureKey={lectureKey}
+                                onAutoComplete={handleAutoComplete}
                             />
                         )}
                         <LectureContent
@@ -200,6 +226,9 @@ export default function StudentLecture() {
                             title={lecture.title}
                             loading={streamLoading}
                             processingStatus={processingStatus}
+                            lectureKey={lectureKey}
+                            initialPosition={lectureProgress?.watchTimeSeconds}
+                            onAutoComplete={handleAutoComplete}
                         />
                     )}
                     {isDocument && (
@@ -207,6 +236,8 @@ export default function StudentLecture() {
                             documentUrl={documentUrl}
                             title={lecture.title}
                             loading={documentLoading}
+                            lectureKey={lectureKey}
+                            onAutoComplete={handleAutoComplete}
                         />
                     )}
 

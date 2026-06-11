@@ -3,12 +3,16 @@ import Hls from "hls.js";
 import Plyr from "plyr";
 import "plyr/dist/plyr.css";
 import { toast } from "react-toastify";
+import { postLectureProgress } from "../../../api/studentLectureApi";
 
 type HlsVideoPlayerProps = {
     streamUrl: string;
     signingQueryString?: string;
     thumbnailUrl?: string;
     title: string;
+    lectureKey?: string;
+    initialPosition?: number;
+    onAutoComplete?: () => void;
 };
 
 const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
@@ -16,14 +20,78 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
     signingQueryString,
     thumbnailUrl,
     title,
+    lectureKey,
+    initialPosition,
+    onAutoComplete,
 }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const hlsRef = useRef<Hls | null>(null);
     const plyrRef = useRef<Plyr | null>(null);
+    const lastReportedPercentageRef = useRef<number>(0);
+    const reportTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const autoCompletedRef = useRef<boolean>(false);
+    const onAutoCompleteRef = useRef<(() => void) | undefined>(onAutoComplete);
+
+    useEffect(() => {
+        onAutoCompleteRef.current = onAutoComplete;
+    }, [onAutoComplete]);
 
     useEffect(() => {
         const video = videoRef.current;
         if (!video || !streamUrl) return;
+
+        // Reset session-local tracking when source/lecture changes
+        lastReportedPercentageRef.current = 0;
+        autoCompletedRef.current = false;
+
+        const seekToInitialPosition = () => {
+            if (initialPosition && initialPosition > 0) {
+                try {
+                    video.currentTime = initialPosition;
+                } catch {
+                    // ignore seek failure
+                }
+            }
+        };
+
+        const attachProgressTracking = (player: Plyr) => {
+            if (!lectureKey) return;
+
+            player.on("timeupdate", () => {
+                const duration = player.duration;
+                const currentTime = player.currentTime;
+                if (!duration || duration <= 0) return;
+
+                const percentage = Math.min((currentTime / duration) * 100, 100);
+
+                if (Math.abs(percentage - lastReportedPercentageRef.current) < 2) {
+                    return;
+                }
+                lastReportedPercentageRef.current = percentage;
+
+                if (reportTimeoutRef.current) {
+                    clearTimeout(reportTimeoutRef.current);
+                }
+
+                reportTimeoutRef.current = setTimeout(async () => {
+                    if (autoCompletedRef.current) return;
+                    try {
+                        const result = await postLectureProgress(
+                            lectureKey,
+                            Math.floor(currentTime),
+                            Math.round(percentage * 10) / 10,
+                        );
+                        if (result.isAutoCompleted && !autoCompletedRef.current) {
+                            autoCompletedRef.current = true;
+                            toast.success("講義が自動完了しました");
+                            onAutoCompleteRef.current?.();
+                        }
+                    } catch (error) {
+                        console.error("Failed to post lecture progress:", error);
+                    }
+                }, 5000);
+            });
+        };
 
         if (Hls.isSupported()) {
             const hls = new Hls({
@@ -57,6 +125,8 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
                     },
                 });
                 plyrRef.current = player;
+                seekToInitialPosition();
+                attachProgressTracking(player);
             });
 
             hls.on(Hls.Events.ERROR, (_event, data) => {
@@ -85,11 +155,20 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
             const player = new Plyr(video);
             plyrRef.current = player;
             video.src = streamUrl;
+            const onLoadedMetadata = () => {
+                seekToInitialPosition();
+                attachProgressTracking(player);
+            };
+            video.addEventListener("loadedmetadata", onLoadedMetadata, { once: true });
         } else {
             toast.error("お使いのブラウザはHLS再生に対応していません");
         }
 
         return () => {
+            if (reportTimeoutRef.current) {
+                clearTimeout(reportTimeoutRef.current);
+                reportTimeoutRef.current = null;
+            }
             if (plyrRef.current) {
                 plyrRef.current.destroy();
                 plyrRef.current = null;
@@ -99,7 +178,7 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
                 hlsRef.current = null;
             }
         };
-    }, [streamUrl, signingQueryString]);
+    }, [streamUrl, signingQueryString, lectureKey, initialPosition]);
 
     return (
         <video

@@ -26,6 +26,32 @@ export type UserLectureStatus = "IN_PROGRESS" | "COMPLETED";
 
 export interface StudentLectureResponse extends Lecture {
     status?: UserLectureStatus;
+    lastWatchedPosition?: number;
+    lastWatchedProgressPercentage?: number;
+}
+
+export interface LectureProgressUpdate {
+    watchTimeSeconds: number;
+    progressPercentage: number;
+}
+
+export interface DocumentProgressUpdate {
+    pageNumber: number;
+    totalPages: number;
+}
+
+export interface LectureProgressResponse {
+    watchTimeSeconds: number;
+    progressPercentage: number;
+    reviewCount: number;
+    lastReviewedDate: string | null;
+    status: UserLectureStatus | null;
+    totalWatchDurationSeconds: number;
+}
+
+export interface AutoCompleteResult {
+    status: UserLectureStatus;
+    isAutoCompleted: boolean;
 }
 
 export interface StudentLectureListWithProgressResponse {

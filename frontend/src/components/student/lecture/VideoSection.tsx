@@ -10,6 +10,9 @@ type VideoSectionProps = {
     title: string;
     loading?: boolean;
     processingStatus?: ProcessingStatus;
+    lectureKey?: string;
+    initialPosition?: number;
+    onAutoComplete?: () => void;
 };
 
 const VideoSection: React.FC<VideoSectionProps> = ({
@@ -19,6 +22,9 @@ const VideoSection: React.FC<VideoSectionProps> = ({
     title,
     loading,
     processingStatus,
+    lectureKey,
+    initialPosition,
+    onAutoComplete,
 }) => {
     // Loading state
     if (loading) {
@@ -41,6 +47,9 @@ const VideoSection: React.FC<VideoSectionProps> = ({
                     signingQueryString={signingQueryString}
                     thumbnailUrl={thumbnailUrl}
                     title={title}
+                    lectureKey={lectureKey}
+                    initialPosition={initialPosition}
+                    onAutoComplete={onAutoComplete}
                 />
             </section>
         );
