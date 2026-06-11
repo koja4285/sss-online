@@ -19,7 +19,9 @@ from models.user_lecture import UserLecture, UserLectureStatus
 from tests.e2e.conftest import (
     SEED_COURSE_KEY,
     SEED_COURSE_WITH_LECTURES_KEY,
+    SEED_DOCUMENT_LECTURE_KEY,
     SEED_LECTURE_KEYS,
+    SEED_VIDEO_LECTURE_KEY,
 )
 
 pytestmark = pytest.mark.integration
@@ -523,3 +525,345 @@ class TestStudentLecturesReadOnly:
     ) -> None:
         resp = test_client.delete(f"{BASE_URL}/{SEED_LECTURE_KEYS[0]}")
         assert resp.status_code == 405
+
+
+# ===================================================================
+# GET /student/lectures/{lecture_key} — last-watched position fields
+# ===================================================================
+
+
+class TestGetStudentLectureWithProgress:
+    def test_response_includes_last_watched_position_when_progress_exists(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_user_lecture_in_progress,
+    ) -> None:
+        resp = test_client.get(f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}")
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["lastWatchedPosition"] == 120
+        assert data["lastWatchedProgressPercentage"] == 40.0
+        assert data["status"] == "IN_PROGRESS"
+
+    def test_response_null_when_no_user_lecture(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.get(f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}")
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["lastWatchedPosition"] is None
+        assert data["lastWatchedProgressPercentage"] is None
+        assert data["status"] is None
+
+
+# ===================================================================
+# GET /student/lectures/{lecture_key}/progress
+# ===================================================================
+
+
+class TestGetLectureProgress:
+    def test_get_progress_returns_zeros_when_no_record(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.get(f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress")
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data == {
+            "watchTimeSeconds": 0,
+            "progressPercentage": 0.0,
+            "reviewCount": 0,
+            "lastReviewedDate": None,
+            "status": None,
+            "totalWatchDurationSeconds": 0,
+        }
+
+    def test_get_progress_returns_existing_values(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_user_lecture_in_progress,
+    ) -> None:
+        resp = test_client.get(f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress")
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["watchTimeSeconds"] == 120
+        assert data["progressPercentage"] == 40.0
+        assert data["reviewCount"] == 0
+        assert data["status"] == "IN_PROGRESS"
+        assert data["totalWatchDurationSeconds"] == 120
+
+    def test_get_progress_lecture_not_found(
+        self,
+        test_client: TestClient,
+        as_student: User,
+    ) -> None:
+        resp = test_client.get(f"{BASE_URL}/{uuid.uuid4()}/progress")
+        assert resp.status_code == 404
+
+
+# ===================================================================
+# POST /student/lectures/{lecture_key}/progress
+# ===================================================================
+
+
+class TestUpdateLectureProgress:
+    def test_update_progress_success_below_threshold(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 300, "progressPercentage": 45.5},
+        )
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["status"] == "IN_PROGRESS"
+        assert data["isAutoCompleted"] is False
+
+    def test_update_progress_auto_completes_at_90_percent(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 540, "progressPercentage": 91.0},
+        )
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["status"] == "COMPLETED"
+        assert data["isAutoCompleted"] is True
+
+    def test_update_progress_persists_to_db(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+        db_session,
+    ) -> None:
+        from models.user_lecture import UserLecture as _UL
+
+        test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 200, "progressPercentage": 30.0},
+        )
+
+        row = (
+            db_session.query(_UL)
+            .filter(
+                _UL.user_id == as_student.id,
+                _UL.lecture_id == seed_video_lecture.id,
+            )
+            .first()
+        )
+        assert row is not None
+        assert row.watch_time_seconds == 200
+        assert float(row.progress_percentage) == 30.0
+        assert row.total_watch_duration_seconds == 200
+
+    def test_update_progress_second_call_does_not_re_auto_complete(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        # 1回目で COMPLETED へ
+        test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 540, "progressPercentage": 95.0},
+        )
+        # 2回目: 再視聴 (review_count++) でも isAutoCompleted は False
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 600, "progressPercentage": 98.0},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["isAutoCompleted"] is False
+        assert resp.json()["status"] == "COMPLETED"
+
+    def test_update_progress_rejected_for_document_lecture(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_document_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_DOCUMENT_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 10, "progressPercentage": 50.0},
+        )
+        assert resp.status_code == 400
+
+    def test_update_progress_lecture_not_found(
+        self,
+        test_client: TestClient,
+        as_student: User,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{uuid.uuid4()}/progress",
+            json={"watchTimeSeconds": 10, "progressPercentage": 10.0},
+        )
+        assert resp.status_code == 404
+
+    def test_update_progress_missing_payload(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 10},
+        )
+        assert resp.status_code == 422
+
+    def test_update_progress_rejects_negative_watch_time(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": -1, "progressPercentage": 10.0},
+        )
+        assert resp.status_code == 422
+
+    def test_update_progress_rejects_over_100_percent(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/progress",
+            json={"watchTimeSeconds": 10, "progressPercentage": 101.0},
+        )
+        assert resp.status_code == 422
+
+
+# ===================================================================
+# POST /student/lectures/{lecture_key}/document-progress
+# ===================================================================
+
+
+class TestUpdateDocumentProgress:
+    def test_document_progress_not_last_page(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_document_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_DOCUMENT_LECTURE_KEY}/document-progress",
+            json={"pageNumber": 3, "totalPages": 10},
+        )
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["status"] == "IN_PROGRESS"
+        assert data["isAutoCompleted"] is False
+
+    def test_document_progress_last_page_auto_completes(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_document_lecture: Lecture,
+        db_session,
+    ) -> None:
+        from models.user_lecture import UserLecture as _UL
+
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_DOCUMENT_LECTURE_KEY}/document-progress",
+            json={"pageNumber": 10, "totalPages": 10},
+        )
+        assert resp.status_code == 200
+
+        data = resp.json()
+        assert data["status"] == "COMPLETED"
+        assert data["isAutoCompleted"] is True
+
+        row = (
+            db_session.query(_UL)
+            .filter(
+                _UL.user_id == as_student.id,
+                _UL.lecture_id == seed_document_lecture.id,
+            )
+            .first()
+        )
+        assert row is not None
+        assert float(row.progress_percentage) == 100.0
+
+    def test_document_progress_rejects_page_over_total(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_document_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_DOCUMENT_LECTURE_KEY}/document-progress",
+            json={"pageNumber": 11, "totalPages": 10},
+        )
+        assert resp.status_code == 400
+
+    def test_document_progress_rejected_for_video_lecture(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_VIDEO_LECTURE_KEY}/document-progress",
+            json={"pageNumber": 1, "totalPages": 5},
+        )
+        assert resp.status_code == 400
+
+    def test_document_progress_lecture_not_found(
+        self,
+        test_client: TestClient,
+        as_student: User,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{uuid.uuid4()}/document-progress",
+            json={"pageNumber": 1, "totalPages": 5},
+        )
+        assert resp.status_code == 404
+
+    def test_document_progress_missing_payload(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_document_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_DOCUMENT_LECTURE_KEY}/document-progress",
+            json={"pageNumber": 3},
+        )
+        assert resp.status_code == 422
+
+    def test_document_progress_rejects_invalid_page_zero(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        seed_document_lecture: Lecture,
+    ) -> None:
+        resp = test_client.post(
+            f"{BASE_URL}/{SEED_DOCUMENT_LECTURE_KEY}/document-progress",
+            json={"pageNumber": 0, "totalPages": 5},
+        )
+        assert resp.status_code == 422

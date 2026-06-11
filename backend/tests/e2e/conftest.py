@@ -70,6 +70,10 @@ SEED_VP_FAILED_KEY = "00000000-0000-4000-d000-000000000002"
 SEED_VP_PENDING_KEY = "00000000-0000-4000-d000-000000000003"
 SEED_VP_PROCESSING_KEY = "00000000-0000-4000-d000-000000000004"
 
+# Lecture-progress deterministic keys
+SEED_VIDEO_LECTURE_KEY = "00000000-0000-4000-c000-000000000020"
+SEED_DOCUMENT_LECTURE_KEY = "00000000-0000-4000-c000-000000000021"
+
 
 # ---------------------------------------------------------------------------
 # Session-scoped engine — tables created once, dropped at end
@@ -406,6 +410,66 @@ def seed_vp_pending(db_session: Session, seed_lecture_with_video: Lecture):
     db_session.add(vp)
     db_session.flush()
     return vp
+
+
+# ---------------------------------------------------------------------------
+# Lecture-progress seed fixtures (動画 / ドキュメント講義 + UserLecture)
+# ---------------------------------------------------------------------------
+@pytest.fixture()
+def seed_video_lecture(db_session: Session, seed_course: Course) -> Lecture:
+    """kind=1 (動画) の講義をシードする。"""
+    lec = Lecture(
+        lecture_key=SEED_VIDEO_LECTURE_KEY,
+        title="動画講義（進捗テスト用）",
+        course_id=seed_course.id,
+        kind=1,
+        url="videos/course_1/lecture_20/master.m3u8",
+        sort_no=20,
+    )
+    db_session.add(lec)
+    db_session.flush()
+    return lec
+
+
+@pytest.fixture()
+def seed_document_lecture(db_session: Session, seed_course: Course) -> Lecture:
+    """kind=2 (ドキュメント/PDF) の講義をシードする。"""
+    lec = Lecture(
+        lecture_key=SEED_DOCUMENT_LECTURE_KEY,
+        title="PDF講義（進捗テスト用）",
+        course_id=seed_course.id,
+        kind=2,
+        url="documents/course_1/lecture_21/doc.pdf",
+        file_name="doc.pdf",
+        sort_no=21,
+    )
+    db_session.add(lec)
+    db_session.flush()
+    return lec
+
+
+@pytest.fixture()
+def seed_user_lecture_in_progress(
+    db_session: Session, seed_student_user: User, seed_video_lecture: Lecture
+):
+    """seed_student_user × seed_video_lecture の IN_PROGRESS 行（進捗 40%）。"""
+    from decimal import Decimal as _Decimal
+
+    from models.user_lecture import UserLecture, UserLectureStatus
+
+    ul = UserLecture(
+        user_id=seed_student_user.id,
+        course_id=seed_video_lecture.course_id,
+        lecture_id=seed_video_lecture.id,
+        status=UserLectureStatus.IN_PROGRESS,
+        watch_time_seconds=120,
+        progress_percentage=_Decimal("40.00"),
+        review_count=0,
+        total_watch_duration_seconds=120,
+    )
+    db_session.add(ul)
+    db_session.flush()
+    return ul
 
 
 @pytest.fixture()

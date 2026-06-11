@@ -54,7 +54,7 @@ type LectureContentProps = {
     description?: string;
     kind?: LectureKind;
     lectureKey?: string;
-    currentStatus?: UserLectureStatus;
+    currentStatus?: UserLectureStatus | null;
     onStatusUpdated?: (status?: UserLectureStatus) => void;
 };
 

@@ -31,10 +31,16 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
     const reportTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const autoCompletedRef = useRef<boolean>(false);
     const onAutoCompleteRef = useRef<(() => void) | undefined>(onAutoComplete);
+    const initialPositionRef = useRef<number | undefined>(initialPosition);
+    const hasSeekedRef = useRef<boolean>(false);
 
     useEffect(() => {
         onAutoCompleteRef.current = onAutoComplete;
     }, [onAutoComplete]);
+
+    useEffect(() => {
+        initialPositionRef.current = initialPosition;
+    }, [initialPosition]);
 
     useEffect(() => {
         const video = videoRef.current;
@@ -43,14 +49,17 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
         // Reset session-local tracking when source/lecture changes
         lastReportedPercentageRef.current = 0;
         autoCompletedRef.current = false;
+        hasSeekedRef.current = false;
 
         const seekToInitialPosition = () => {
-            if (initialPosition && initialPosition > 0) {
-                try {
-                    video.currentTime = initialPosition;
-                } catch {
-                    // ignore seek failure
-                }
+            const pos = initialPositionRef.current;
+            if (hasSeekedRef.current) return;
+            if (!pos || pos <= 0) return;
+            try {
+                video.currentTime = pos;
+                hasSeekedRef.current = true;
+            } catch {
+                // ignore seek failure
             }
         };
 
@@ -180,7 +189,35 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
                 hlsRef.current = null;
             }
         };
-    }, [streamUrl, signingQueryString, lectureKey, initialPosition]);
+    }, [streamUrl, signingQueryString, lectureKey]);
+
+    // 進捗ロード完了で initialPosition が遅れて到着するケースを別 effect で処理。
+    // プレイヤー初期化済みかつ未シーク時のみ適用し、再生中の破棄/再生成を回避する。
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        if (hasSeekedRef.current) return;
+        if (!initialPosition || initialPosition <= 0) return;
+
+        const apply = () => {
+            if (hasSeekedRef.current) return;
+            try {
+                video.currentTime = initialPosition;
+                hasSeekedRef.current = true;
+            } catch {
+                // ignore
+            }
+        };
+
+        if (video.readyState >= 1) {
+            apply();
+            return;
+        }
+        video.addEventListener("loadedmetadata", apply, { once: true });
+        return () => {
+            video.removeEventListener("loadedmetadata", apply);
+        };
+    }, [initialPosition]);
 
     return (
         <video

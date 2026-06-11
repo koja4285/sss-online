@@ -60,6 +60,8 @@ const PdfSection: React.FC<PdfSectionProps> = ({
             } catch (error) {
                 console.error("Failed to post document progress:", error);
                 autoCompletedRef.current = false;
+                // 最終ページ到達は明示的なユーザー操作なので、失敗をユーザーへ通知する。
+                toast.error("進捗の保存に失敗しました");
             }
         }
     }, [lectureKey, numPages, onAutoComplete]);

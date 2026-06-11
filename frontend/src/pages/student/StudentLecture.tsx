@@ -97,7 +97,7 @@ export default function StudentLecture() {
     }, [lecture, courseKey, lectureKey]);
 
     useEffect(() => {
-        if (!lecture || lecture.status !== null) return;
+        if (!lecture || lecture.status != null) return;
 
         const markLectureInProgress = async () => {
             try {

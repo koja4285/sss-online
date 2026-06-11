@@ -25,9 +25,9 @@ export interface Lecture {
 export type UserLectureStatus = "IN_PROGRESS" | "COMPLETED";
 
 export interface StudentLectureResponse extends Lecture {
-    status?: UserLectureStatus;
-    lastWatchedPosition?: number;
-    lastWatchedProgressPercentage?: number;
+    status: UserLectureStatus | null;
+    lastWatchedPosition: number | null;
+    lastWatchedProgressPercentage: number | null;
 }
 
 export interface LectureProgressUpdate {
