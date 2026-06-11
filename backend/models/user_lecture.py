@@ -45,6 +45,13 @@ class LectureProgressUpdateResponse(CamelModel):
     is_auto_completed: bool = False
 
 
+class LectureWatchProgress(CamelModel):
+    """講義レスポンス組み立て時に渡す、直近の視聴位置情報。"""
+
+    watch_time_seconds: int
+    progress_percentage: float
+
+
 class StudentLectureResponse(LectureResponse):
     status: Optional[UserLectureStatus] = None
     last_watched_position: Optional[int] = None
