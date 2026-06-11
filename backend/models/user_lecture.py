@@ -7,7 +7,7 @@ from db import Base
 from fastapi_camelcase import CamelModel
 from models.lecture import LectureListWithProgressResponse, LectureResponse
 from pydantic import Field
-from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Integer, Numeric
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Integer, Numeric, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -75,6 +75,9 @@ class AdminUserLectureActivityResponse(CamelModel):
 
 class UserLecture(Base):
     __tablename__ = "UserLecture"
+    __table_args__ = (
+        UniqueConstraint("UserId", "LectureId", name="uq_userlecture_user_lecture"),
+    )
 
     user_lecture_id: Mapped[int] = mapped_column(
         "UserLectureId", BigInteger, primary_key=True, autoincrement=True

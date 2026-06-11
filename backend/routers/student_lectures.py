@@ -310,9 +310,6 @@ def get_lecture_progress(
     current_user: User = Depends(get_current_user),
 ):
     """進捗情報を取得（初期ロード用）"""
-    if current_user.id is None:
-        raise HTTPException(status_code=401, detail="認証ユーザー情報が不正です")
-
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
     user_lecture = user_lecture_crud.get_user_lecture(
         db, current_user.id, lecture.id
@@ -331,6 +328,10 @@ def get_lecture_progress(
     )
 
 
+_LECTURE_KIND_VIDEO = 1
+_LECTURE_KIND_DOCUMENT = 2
+
+
 @router.post(
     "/{lecture_key}/progress",
     response_model=LectureProgressUpdateResponse,
@@ -342,13 +343,15 @@ def update_lecture_progress(
     current_user: User = Depends(get_current_user),
 ):
     """動画再生進捗を記録し、90% 到達で自動完了する"""
-    if current_user.id is None:
-        raise HTTPException(status_code=401, detail="認証ユーザー情報が不正です")
-
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
     if lecture.course_id is None:
         raise HTTPException(
             status_code=400, detail="講義にコース情報がありません"
+        )
+    if lecture.kind != _LECTURE_KIND_VIDEO:
+        raise HTTPException(
+            status_code=400,
+            detail="このエンドポイントは動画講義専用です",
         )
 
     user_lecture, is_auto_completed = (
@@ -379,8 +382,6 @@ def update_document_progress(
     current_user: User = Depends(get_current_user),
 ):
     """ドキュメント最終ページ到達で自動完了"""
-    if current_user.id is None:
-        raise HTTPException(status_code=401, detail="認証ユーザー情報が不正です")
     if payload.page_number > payload.total_pages:
         raise HTTPException(
             status_code=400,
@@ -391,6 +392,11 @@ def update_document_progress(
     if lecture.course_id is None:
         raise HTTPException(
             status_code=400, detail="講義にコース情報がありません"
+        )
+    if lecture.kind != _LECTURE_KIND_DOCUMENT:
+        raise HTTPException(
+            status_code=400,
+            detail="このエンドポイントはドキュメント講義専用です",
         )
 
     reached_last_page = payload.page_number >= payload.total_pages

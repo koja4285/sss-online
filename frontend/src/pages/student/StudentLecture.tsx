@@ -117,7 +117,6 @@ export default function StudentLecture() {
     }, [lecture, lectureKey]);
 
     useEffect(() => {
-        if (!lecture) return;
         const loadProgress = async () => {
             try {
                 const progress = await getLectureProgress(lectureKey);
@@ -127,7 +126,7 @@ export default function StudentLecture() {
             }
         };
         loadProgress();
-    }, [lecture, lectureKey]);
+    }, [lectureKey]);
 
     const handleLectureStatusUpdated = (status?: UserLectureStatus) => {
         if (!status) return;

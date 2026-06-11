@@ -101,8 +101,7 @@ const PdfSection: React.FC<PdfSectionProps> = ({
             <div className="bg-surface-container-low rounded-xl overflow-hidden shadow-sm border border-outline-variant/10">
                 <div
                     ref={containerRef}
-                    className="relative w-full bg-white overflow-auto"
-                    style={{ maxHeight: "70vh" }}
+                    className="relative w-full bg-white overflow-auto max-h-[70vh]"
                 >
                     <Document
                         file={documentUrl}

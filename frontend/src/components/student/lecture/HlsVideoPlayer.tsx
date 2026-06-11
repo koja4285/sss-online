@@ -58,6 +58,8 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
             if (!lectureKey) return;
 
             player.on("timeupdate", () => {
+                if (autoCompletedRef.current) return;
+
                 const duration = player.duration;
                 const currentTime = player.currentTime;
                 if (!duration || duration <= 0) return;

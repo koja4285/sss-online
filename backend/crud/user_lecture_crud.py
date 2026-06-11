@@ -8,11 +8,41 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Tuple
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from models.user_lecture import UserLecture, UserLectureStatus
 
 AUTO_COMPLETE_THRESHOLD = Decimal("90.0")
+
+
+def _apply_progress_update(
+    user_lecture: UserLecture,
+    new_percentage: Decimal,
+    watch_time_seconds: int,
+) -> None:
+    """既存 UserLecture 行に進捗値を適用する内部ヘルパー。
+
+    再視聴回数の加算、総視聴時間の累積、現在位置・進捗率の更新を行う。
+    """
+    prev_percentage = user_lecture.progress_percentage or Decimal("0")
+    prev_watch_time_seconds = user_lecture.watch_time_seconds or 0
+
+    if (
+        user_lecture.status == UserLectureStatus.COMPLETED
+        and new_percentage > prev_percentage
+    ):
+        user_lecture.review_count = (user_lecture.review_count or 0) + 1
+        user_lecture.last_reviewed_date = datetime.now(timezone.utc)
+
+    if watch_time_seconds > prev_watch_time_seconds:
+        delta = watch_time_seconds - prev_watch_time_seconds
+        user_lecture.total_watch_duration_seconds = (
+            user_lecture.total_watch_duration_seconds or 0
+        ) + delta
+
+    user_lecture.watch_time_seconds = max(watch_time_seconds, 0)
+    user_lecture.progress_percentage = new_percentage
 
 
 def get_user_lecture(
@@ -66,6 +96,10 @@ def update_user_lecture_progress(
     )
 
     if user_lecture is None:
+        # 新規行作成。並行リクエストが同時に None を取得した場合に備えて
+        # IntegrityError を捕捉し、ユニーク制約違反時はロールバックの上で
+        # 既存行を再取得して処理続行する。これは
+        # `UserLecture (UserId, LectureId)` のユニーク制約に依存。
         user_lecture = UserLecture(
             user_id=user_id,
             course_id=course_id,
@@ -77,27 +111,29 @@ def update_user_lecture_progress(
             total_watch_duration_seconds=max(watch_time_seconds, 0),
         )
         db.add(user_lecture)
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            user_lecture = (
+                db.query(UserLecture)
+                .filter(
+                    UserLecture.user_id == user_id,
+                    UserLecture.lecture_id == lecture_id,
+                )
+                .with_for_update()
+                .first()
+            )
+            if user_lecture is None:
+                raise
+            was_already_completed = (
+                user_lecture.status == UserLectureStatus.COMPLETED
+            )
+            _apply_progress_update(
+                user_lecture, new_percentage, watch_time_seconds
+            )
     else:
-        prev_percentage = user_lecture.progress_percentage or Decimal("0")
-        prev_watch_time_seconds = user_lecture.watch_time_seconds or 0
-
-        # 再視聴判定: 完了済みで再生位置が前回より進んだ → 再視聴セッション
-        if (
-            user_lecture.status == UserLectureStatus.COMPLETED
-            and new_percentage > prev_percentage
-        ):
-            user_lecture.review_count = (user_lecture.review_count or 0) + 1
-            user_lecture.last_reviewed_date = datetime.now(timezone.utc)
-
-        # 総視聴時間を累積（進んだぶんだけ加算）
-        if watch_time_seconds > prev_watch_time_seconds:
-            delta = watch_time_seconds - prev_watch_time_seconds
-            user_lecture.total_watch_duration_seconds = (
-                user_lecture.total_watch_duration_seconds or 0
-            ) + delta
-
-        user_lecture.watch_time_seconds = max(watch_time_seconds, 0)
-        user_lecture.progress_percentage = new_percentage
+        _apply_progress_update(user_lecture, new_percentage, watch_time_seconds)
 
     is_auto_completed = False
     if (
