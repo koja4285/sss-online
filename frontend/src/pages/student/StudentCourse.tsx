@@ -24,13 +24,13 @@ function isVideoReady(lecture: StudentLectureResponse): boolean {
     return !s || s === 'COMPLETED'
 }
 
-function lectureStatusLabel(status?: UserLectureStatus) {
+function lectureStatusLabel(status?: UserLectureStatus | null) {
     if (status === "COMPLETED") return "完了"
     if (status === "IN_PROGRESS") return "学習中"
     return "未開始"
 }
 
-function lectureStatusClassName(status?: UserLectureStatus) {
+function lectureStatusClassName(status?: UserLectureStatus | null) {
     if (status === "COMPLETED") {
         return "bg-tertiary-container/40 text-tertiary"
     }
@@ -40,7 +40,7 @@ function lectureStatusClassName(status?: UserLectureStatus) {
     return "bg-surface-container-high text-on-surface-variant"
 }
 
-function lectureItemClassName(status?: UserLectureStatus) {
+function lectureItemClassName(status?: UserLectureStatus | null) {
     if (status === "IN_PROGRESS") {
         return "bg-surface-container p-4 rounded-2xl flex items-center gap-4 transition-all ring-2 ring-primary/20 text-left"
     }
@@ -50,12 +50,12 @@ function lectureItemClassName(status?: UserLectureStatus) {
     return "bg-surface-container-low/50 p-4 rounded-2xl flex items-center gap-4 transition-all opacity-70 text-left"
 }
 
-function lectureLeadingIcon(status?: UserLectureStatus) {
+function lectureLeadingIcon(status?: UserLectureStatus | null) {
     if (status === "COMPLETED") return "check_circle"
     return "play_circle"
 }
 
-function lectureLeadingIconWrapperClassName(status?: UserLectureStatus) {
+function lectureLeadingIconWrapperClassName(status?: UserLectureStatus | null) {
     if (status === "COMPLETED") {
         return "w-10 h-10 rounded-full bg-secondary-container/20 text-secondary flex items-center justify-center shrink-0"
     }
@@ -65,14 +65,14 @@ function lectureLeadingIconWrapperClassName(status?: UserLectureStatus) {
     return "w-10 h-10 rounded-full bg-surface-container-highest text-on-surface-variant/40 flex items-center justify-center shrink-0"
 }
 
-function lectureTitleClassName(status?: UserLectureStatus) {
+function lectureTitleClassName(status?: UserLectureStatus | null) {
     if (status === "IN_PROGRESS" || status === "COMPLETED") {
         return "font-body font-semibold text-on-surface truncate"
     }
     return "font-body font-semibold text-on-surface/60 truncate"
 }
 
-function lectureLabelClassName(status?: UserLectureStatus) {
+function lectureLabelClassName(status?: UserLectureStatus | null) {
     if (status === "COMPLETED") {
         return "text-[10px] font-label font-bold text-secondary uppercase tracking-widest"
     }
@@ -82,7 +82,7 @@ function lectureLabelClassName(status?: UserLectureStatus) {
     return "text-[10px] font-label font-bold text-on-surface-variant/40 uppercase tracking-widest"
 }
 
-function lectureLabelText(status: UserLectureStatus | undefined, index: number) {
+function lectureLabelText(status: UserLectureStatus | null | undefined, index: number) {
     const baseLabel = `Lesson ${String(index + 1).padStart(2, "0")}`
     if (status === "IN_PROGRESS") return `${baseLabel} • 再開`
     return baseLabel
@@ -281,6 +281,21 @@ export default function StudentCourse() {
                                                     {lecture.kind === 2 ? "ドキュメント" : "動画"}
                                                 </span>
                                             </div>
+                                            {lecture.status === "IN_PROGRESS"
+                                                && lecture.kind === 1
+                                                && lecture.lastWatchedProgressPercentage != null && (
+                                                    <div className="mt-2 flex items-center gap-2">
+                                                        <div className="flex-1 h-1 bg-primary-container/30 rounded-full overflow-hidden">
+                                                            <div
+                                                                className="h-full bg-primary transition-all duration-700"
+                                                                style={{ width: `${Math.min(100, lecture.lastWatchedProgressPercentage)}%` }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-[10px] font-label font-bold text-primary tabular-nums shrink-0">
+                                                            {Math.round(lecture.lastWatchedProgressPercentage)}%
+                                                        </span>
+                                                    </div>
+                                                )}
                                         </div>
                                     </button>
                                 )

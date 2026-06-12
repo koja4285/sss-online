@@ -1,7 +1,4 @@
 import React, { useState } from "react";
-import { toast } from "react-toastify";
-import { updateStudentLectureStatus } from "../../../api/studentLectureApi";
-import MaterialIcon from "../../ui/MaterialIcon";
 import { LectureKind, UserLectureStatus } from "../../../types/lectures";
 
 type LectureTabsProps = {
@@ -53,36 +50,15 @@ type LectureContentProps = {
     title: string;
     description?: string;
     kind?: LectureKind;
-    lectureKey?: string;
     currentStatus?: UserLectureStatus | null;
-    onStatusUpdated?: (status?: UserLectureStatus) => void;
 };
 
 const LectureContent: React.FC<LectureContentProps> = ({
     title,
     description,
     kind,
-    lectureKey,
     currentStatus,
-    onStatusUpdated,
 }) => {
-    const [isCompleting, setIsCompleting] = useState(false);
-
-    const handleMarkCompleted = async () => {
-        if (!lectureKey || currentStatus === "COMPLETED" || isCompleting) return;
-
-        setIsCompleting(true);
-        try {
-            const updated = await updateStudentLectureStatus(lectureKey, "COMPLETED");
-            onStatusUpdated?.(updated.status);
-            toast.success("講義を完了にしました");
-        } catch {
-            toast.error("講義の完了更新に失敗しました");
-        } finally {
-            setIsCompleting(false);
-        }
-    };
-
     return (
         <div className="px-6 py-8 space-y-8">
             {/* Navigation Tabs */}
@@ -102,20 +78,6 @@ const LectureContent: React.FC<LectureContentProps> = ({
                         </p>
                     )}
                 </div>
-
-                <button
-                    type="button"
-                    disabled={!lectureKey || currentStatus === "COMPLETED" || isCompleting}
-                    onClick={handleMarkCompleted}
-                    className="w-full py-4 rounded-xl bg-gradient-to-br from-green-500 to-green-700 text-white font-semibold shadow-lg shadow-green-700/20 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
-                >
-                    <MaterialIcon name="check_circle" />
-                    {currentStatus === "COMPLETED"
-                        ? "完了済み"
-                        : isCompleting
-                            ? "更新中..."
-                            : "完了としてマーク"}
-                </button>
             </section>
         </div>
     );

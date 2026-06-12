@@ -219,14 +219,20 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
         };
     }, [initialPosition]);
 
+    // Wrap <video> in a React-owned <div>. Plyr mutates the DOM around the <video> element
+    // (wrapping it in .plyr containers), so without this wrapper React's reconciliation can
+    // hit "Failed to execute 'removeChild' on 'Node'" when a parent re-render coincides with
+    // a Plyr destroy/init cycle.
     return (
-        <video
-            ref={videoRef}
-            className="aspect-video w-full"
-            poster={thumbnailUrl}
-            title={title}
-            playsInline
-        />
+        <div className="aspect-video w-full">
+            <video
+                ref={videoRef}
+                className="aspect-video w-full"
+                poster={thumbnailUrl}
+                title={title}
+                playsInline
+            />
+        </div>
     );
 };
 

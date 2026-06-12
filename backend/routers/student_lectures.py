@@ -113,6 +113,7 @@ def list_student_lectures(
     lecture_ids = [lecture.id for lecture in lectures]
 
     lecture_status_map: dict[int, UserLectureStatus] = {}
+    lecture_progress_map: dict[int, LectureWatchProgress] = {}
     if lecture_ids:
         user_lecture_rows = (
             db.query(UserLecture)
@@ -124,6 +125,14 @@ def list_student_lectures(
         )
         lecture_status_map = {
             row.lecture_id: row.status
+            for row in user_lecture_rows
+            if row.lecture_id is not None
+        }
+        lecture_progress_map = {
+            row.lecture_id: LectureWatchProgress(
+                watch_time_seconds=row.watch_time_seconds or 0,
+                progress_percentage=float(row.progress_percentage or 0),
+            )
             for row in user_lecture_rows
             if row.lecture_id is not None
         }
@@ -158,6 +167,7 @@ def list_student_lectures(
             lecture_key_map,
             lecture_status_map,
             processing_status_map,
+            lecture_progress_map,
         )
         for lecture in lectures
     ]
@@ -235,6 +245,14 @@ def list_in_progress_lectures(
         for row in user_lecture_rows
         if row.lecture_id is not None
     }
+    lecture_progress_map = {
+        row.lecture_id: LectureWatchProgress(
+            watch_time_seconds=row.watch_time_seconds or 0,
+            progress_percentage=float(row.progress_percentage or 0),
+        )
+        for row in user_lecture_rows
+        if row.lecture_id is not None
+    }
 
     # Batch fetch latest video processing status for video lectures
     video_lecture_ids_ip = [
@@ -254,6 +272,7 @@ def list_in_progress_lectures(
             lecture_key_map,
             lecture_status_map,
             processing_status_map_ip,
+            lecture_progress_map,
         )
         for lecture in ordered_lectures
     ]
@@ -311,9 +330,7 @@ def get_lecture_progress(
 ):
     """進捗情報を取得（初期ロード用）"""
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
-    user_lecture = user_lecture_crud.get_user_lecture(
-        db, current_user.id, lecture.id
-    )
+    user_lecture = user_lecture_crud.get_user_lecture(db, current_user.id, lecture.id)
 
     if user_lecture is None:
         return LectureProgressResponse()
@@ -345,24 +362,20 @@ def update_lecture_progress(
     """動画再生進捗を記録し、90% 到達で自動完了する"""
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
     if lecture.course_id is None:
-        raise HTTPException(
-            status_code=400, detail="講義にコース情報がありません"
-        )
+        raise HTTPException(status_code=400, detail="講義にコース情報がありません")
     if lecture.kind != _LECTURE_KIND_VIDEO:
         raise HTTPException(
             status_code=400,
             detail="このエンドポイントは動画講義専用です",
         )
 
-    user_lecture, is_auto_completed = (
-        user_lecture_crud.update_user_lecture_progress(
-            db=db,
-            user_id=current_user.id,
-            course_id=lecture.course_id,
-            lecture_id=lecture.id,
-            watch_time_seconds=payload.watch_time_seconds,
-            progress_percentage=payload.progress_percentage,
-        )
+    user_lecture, is_auto_completed = user_lecture_crud.update_user_lecture_progress(
+        db=db,
+        user_id=current_user.id,
+        course_id=lecture.course_id,
+        lecture_id=lecture.id,
+        watch_time_seconds=payload.watch_time_seconds,
+        progress_percentage=payload.progress_percentage,
     )
 
     return LectureProgressUpdateResponse(
@@ -390,9 +403,7 @@ def update_document_progress(
 
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
     if lecture.course_id is None:
-        raise HTTPException(
-            status_code=400, detail="講義にコース情報がありません"
-        )
+        raise HTTPException(status_code=400, detail="講義にコース情報がありません")
     if lecture.kind != _LECTURE_KIND_DOCUMENT:
         raise HTTPException(
             status_code=400,
@@ -406,15 +417,13 @@ def update_document_progress(
         else min((payload.page_number / payload.total_pages) * 100.0, 100.0)
     )
 
-    user_lecture, is_auto_completed = (
-        user_lecture_crud.update_user_lecture_progress(
-            db=db,
-            user_id=current_user.id,
-            course_id=lecture.course_id,
-            lecture_id=lecture.id,
-            watch_time_seconds=0,
-            progress_percentage=progress_percentage,
-        )
+    user_lecture, is_auto_completed = user_lecture_crud.update_user_lecture_progress(
+        db=db,
+        user_id=current_user.id,
+        course_id=lecture.course_id,
+        lecture_id=lecture.id,
+        watch_time_seconds=0,
+        progress_percentage=progress_percentage,
     )
 
     return LectureProgressUpdateResponse(

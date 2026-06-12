@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { toast } from "react-toastify";
-import { LectureKind, LectureProgressResponse, StudentLectureResponse, UserLectureStatus } from "../../types/lectures";
+import { LectureKind, LectureProgressResponse, StudentLectureResponse } from "../../types/lectures";
 import { fetchStudentLecture, getLectureProgress, updateStudentLectureStatus } from "../../api/studentLectureApi";
 import { fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
 import { ProcessingStatus } from "../../types/videoProcessing";
@@ -43,8 +43,10 @@ export default function StudentLecture() {
         load();
     }, [lectureKey]);
 
+    const lectureKind = lecture?.kind;
+
     useEffect(() => {
-        if (!lecture || lecture.kind !== LectureKind.Video) return;
+        if (lectureKind !== LectureKind.Video) return;
 
         const loadStreamUrls = async () => {
             setStreamLoading(true);
@@ -77,10 +79,10 @@ export default function StudentLecture() {
             }
         };
         loadStreamUrls();
-    }, [lecture, courseKey, lectureKey]);
+    }, [lectureKind, courseKey, lectureKey]);
 
     useEffect(() => {
-        if (!lecture || lecture.kind !== LectureKind.Document) return;
+        if (lectureKind !== LectureKind.Document) return;
 
         const loadDocumentUrl = async () => {
             setDocumentLoading(true);
@@ -94,7 +96,7 @@ export default function StudentLecture() {
             }
         };
         loadDocumentUrl();
-    }, [lecture, courseKey, lectureKey]);
+    }, [lectureKind, courseKey, lectureKey]);
 
     useEffect(() => {
         if (!lecture || lecture.status != null) return;
@@ -127,17 +129,6 @@ export default function StudentLecture() {
         };
         loadProgress();
     }, [lectureKey]);
-
-    const handleLectureStatusUpdated = (status?: UserLectureStatus) => {
-        if (!status) return;
-        setLecture((prevLecture) => {
-            if (!prevLecture) return prevLecture;
-            return {
-                ...prevLecture,
-                status,
-            };
-        });
-    };
 
     const handleAutoComplete = useCallback(() => {
         setLecture((prevLecture) => {
@@ -208,9 +199,7 @@ export default function StudentLecture() {
                         <LectureContent
                             title={lecture.title}
                             kind={lecture.kind}
-                            lectureKey={lecture.lectureKey}
                             currentStatus={lecture.status}
-                            onStatusUpdated={handleLectureStatusUpdated}
                         />
                     </div>
                 </div>
@@ -243,9 +232,7 @@ export default function StudentLecture() {
                     <LectureContent
                         title={lecture.title}
                         kind={lecture.kind}
-                        lectureKey={lecture.lectureKey}
                         currentStatus={lecture.status}
-                        onStatusUpdated={handleLectureStatusUpdated}
                     />
                 </div>
             </main>
