@@ -30,10 +30,12 @@ export const endpoints = {
     studentCourses: "/student/courses",
     // Video Streaming endpoints
     streamUrl: (courseKey: string, lectureKey: string) =>
-        `/api/v1/courses/${courseKey}/lectures/${lectureKey}/stream`,
+        `/courses/${courseKey}/lectures/${lectureKey}/stream`,
     thumbnailUrl: (courseKey: string, lectureKey: string) =>
-        `/api/v1/courses/${courseKey}/lectures/${lectureKey}/thumbnail`,
+        `/courses/${courseKey}/lectures/${lectureKey}/thumbnail`,
     documentUrl: (courseKey: string, lectureKey: string) =>
-        `/api/v1/courses/${courseKey}/lectures/${lectureKey}/document`,
+        `/courses/${courseKey}/lectures/${lectureKey}/document`,
+    localStreamSession: (courseKey: string, lectureKey: string) =>
+        `/courses/${courseKey}/lectures/${lectureKey}/local-stream-session`,
     // 他APIもここに追加
 };

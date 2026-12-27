@@ -7,3 +7,4 @@ from . import auth
 from . import upload
 from . import video_processing
 from . import user_lecture
+from . import video_streaming

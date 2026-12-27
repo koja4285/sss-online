@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from fastapi.testclient import TestClient
 
 from db import Base, get_db
+from config import settings
 from main import app
 from models.course import Course
 from models.lecture import Lecture
@@ -73,6 +74,17 @@ SEED_VP_PROCESSING_KEY = "00000000-0000-4000-d000-000000000004"
 # Lecture-progress deterministic keys
 SEED_VIDEO_LECTURE_KEY = "00000000-0000-4000-c000-000000000020"
 SEED_DOCUMENT_LECTURE_KEY = "00000000-0000-4000-c000-000000000021"
+
+# Video-streaming deterministic keys
+SEED_DOCUMENT_NO_URL_LECTURE_KEY = "00000000-0000-4000-c000-000000000030"
+SEED_LOCAL_VIDEO_LECTURE_KEY = "00000000-0000-4000-c000-000000000031"
+SEED_LOCAL_VIDEO_OTHER_LECTURE_KEY = "00000000-0000-4000-c000-000000000032"
+SEED_LOCAL_VIDEO_NO_URL_LECTURE_KEY = "00000000-0000-4000-c000-000000000033"
+SEED_LOCAL_VIDEO_MISSING_FILE_LECTURE_KEY = "00000000-0000-4000-c000-000000000034"
+SEED_LOCAL_VIDEO_TRAVERSAL_LECTURE_KEY = "00000000-0000-4000-c000-000000000035"
+
+# 4096 bytes of deterministic content for local video streaming tests
+LOCAL_VIDEO_BYTES = bytes(range(256)) * 16
 
 
 # ---------------------------------------------------------------------------
@@ -486,3 +498,113 @@ def seed_vp_active(db_session: Session, seed_lecture_with_video: Lecture):
     db_session.add(vp)
     db_session.flush()
     return vp
+
+
+# ---------------------------------------------------------------------------
+# Video-streaming seed fixtures (document URL / local uploads streaming)
+# ---------------------------------------------------------------------------
+@pytest.fixture()
+def seed_document_lecture_no_url(db_session: Session, seed_course: Course) -> Lecture:
+    """kind=2 (ドキュメント) だが URL 未設定の講義をシードする。"""
+    lec = Lecture(
+        lecture_key=SEED_DOCUMENT_NO_URL_LECTURE_KEY,
+        title="URL未設定のPDF講義",
+        course_id=seed_course.id,
+        kind=2,
+        url=None,
+        sort_no=30,
+    )
+    db_session.add(lec)
+    db_session.flush()
+    return lec
+
+
+@pytest.fixture()
+def local_upload_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """LOCAL_UPLOAD_DIR を一時ディレクトリに差し替え、sample.mp4 を配置する。"""
+    monkeypatch.setattr(settings, "local_upload_dir", str(tmp_path))
+    (tmp_path / "sample.mp4").write_bytes(LOCAL_VIDEO_BYTES)
+    return tmp_path
+
+
+def _add_local_video_lecture(
+    db_session: Session, course: Course, key: str, url: str | None, sort_no: int
+) -> Lecture:
+    lec = Lecture(
+        lecture_key=key,
+        title="ローカル動画講義",
+        course_id=course.id,
+        kind=1,
+        url=url,
+        sort_no=sort_no,
+    )
+    db_session.add(lec)
+    db_session.flush()
+    return lec
+
+
+@pytest.fixture()
+def seed_local_video_lecture(
+    db_session: Session, seed_course: Course, local_upload_dir: Path
+) -> Lecture:
+    """uploads 内の sample.mp4 を指す動画講義。"""
+    return _add_local_video_lecture(
+        db_session,
+        seed_course,
+        SEED_LOCAL_VIDEO_LECTURE_KEY,
+        "/uploads/sample.mp4",
+        31,
+    )
+
+
+@pytest.fixture()
+def seed_local_video_other_lecture(
+    db_session: Session, seed_course: Course, local_upload_dir: Path
+) -> Lecture:
+    """トークンの講義不一致テスト用の別の動画講義。"""
+    return _add_local_video_lecture(
+        db_session,
+        seed_course,
+        SEED_LOCAL_VIDEO_OTHER_LECTURE_KEY,
+        "/uploads/sample.mp4",
+        32,
+    )
+
+
+@pytest.fixture()
+def seed_local_video_no_url_lecture(
+    db_session: Session, seed_course: Course, local_upload_dir: Path
+) -> Lecture:
+    """URL 未設定の動画講義。"""
+    return _add_local_video_lecture(
+        db_session, seed_course, SEED_LOCAL_VIDEO_NO_URL_LECTURE_KEY, None, 33
+    )
+
+
+@pytest.fixture()
+def seed_local_video_missing_file_lecture(
+    db_session: Session, seed_course: Course, local_upload_dir: Path
+) -> Lecture:
+    """URL は設定されているがファイルが存在しない動画講義。"""
+    return _add_local_video_lecture(
+        db_session,
+        seed_course,
+        SEED_LOCAL_VIDEO_MISSING_FILE_LECTURE_KEY,
+        "/uploads/missing.mp4",
+        34,
+    )
+
+
+@pytest.fixture()
+def seed_local_video_traversal_lecture(
+    db_session: Session, seed_course: Course, local_upload_dir: Path
+) -> Lecture:
+    """URL に ../ を含み、uploads の外のファイルを指そうとする動画講義。"""
+    (local_upload_dir.parent / "secret.mp4").write_bytes(b"secret")
+    return _add_local_video_lecture(
+        db_session,
+        seed_course,
+        SEED_LOCAL_VIDEO_TRAVERSAL_LECTURE_KEY,
+        "/uploads/../secret.mp4",
+        35,
+    )

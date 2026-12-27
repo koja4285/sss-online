@@ -114,7 +114,7 @@ frontend/
   - 動画: HLSプレイヤーで視聴
   - ドキュメント: PDFビューア（iframe）
   - パンくずリスト: コース一覧 > コース名 > レクチャー名
-  - 署名付きURL取得: `GET /api/v1/courses/{courseKey}/lectures/{lectureKey}/stream`
+  - 署名付きURL取得: `GET /courses/{courseKey}/lectures/{lectureKey}/stream`
 - [ ] ルート追加: `/student/courses/{courseKey}/lectures/{lectureKey}`
 
 #### 成果物:

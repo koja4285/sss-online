@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     s3_output_prefix: str = "processed"  # Prefix for processed videos
     s3_thumbnail_prefix: str = "thumbnails"  # Prefix for thumbnails
 
+    # Local video streaming
+    local_upload_dir: str  # ローカルアップロード保存先ディレクトリ (例: uploads)
+    local_stream_token_expire_minutes: (
+        int  # ストリーミングセッショントークンの有効期間 (分)
+    )
+    local_stream_chunk_size_kb: int  # 配信時の1回あたりの読み出しサイズ (KB)
+
     # CORS
     cors_origins: str = "http://localhost:5173"  # カンマ区切りで複数指定可
 

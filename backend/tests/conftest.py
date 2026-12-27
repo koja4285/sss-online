@@ -30,6 +30,9 @@ os.environ.setdefault("MULTIPART_MAX_PARTS", "1000")
 os.environ.setdefault("SUPPORTED_DOCUMENT_EXTENSIONS", "pdf")
 os.environ.setdefault("S3_DOCUMENT_PREFIX", "documents")
 os.environ.setdefault("MAX_DOCUMENT_FILE_SIZE_MB", "10")
+os.environ.setdefault("LOCAL_UPLOAD_DIR", "uploads")
+os.environ.setdefault("LOCAL_STREAM_TOKEN_EXPIRE_MINUTES", "120")
+os.environ.setdefault("LOCAL_STREAM_CHUNK_SIZE_KB", "1024")
 
 from auth.auth import get_current_user, oauth2_scheme
 from main import app

@@ -22,6 +22,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
             "/health*",
             "/docs*",
             "/openapi.json",
+            # <video> タグは Authorization ヘッダーを送れない。
+            # エンドポイント側でセッショントークン(署名・期限・レクチャー・ユーザー)を検証する
+            "/local-stream/*",
         ]
 
         path = request.url.path
