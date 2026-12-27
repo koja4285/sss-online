@@ -57,7 +57,6 @@ const LectureContent: React.FC<LectureContentProps> = ({
     title,
     description,
     kind,
-    currentStatus,
 }) => {
     return (
         <div className="px-6 py-8 space-y-8">
