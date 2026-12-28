@@ -1,3 +1,4 @@
+import enum
 import uuid
 from datetime import datetime
 from typing import List, Optional
@@ -5,12 +6,23 @@ from typing import List, Optional
 from db import Base
 from fastapi_camelcase import CamelModel
 from pydantic import ConfigDict
-from sqlalchemy import BigInteger, DateTime, Integer, String
+from sqlalchemy import BigInteger, DateTime, Enum, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from models import course
 from models.video_processing import ProcessingStatus
+
+
+class StorageType(str, enum.Enum):
+    """講義のメディアファイルの保存先。lecture.url の解釈を決める。
+
+    S3:    url は S3 オブジェクトキー。CloudFront 経由で配信 (動画は HLS 変換あり)
+    LOCAL: url は LOCAL_UPLOAD_DIR 内のファイル名。アプリからトークン付きで直接配信
+    """
+
+    S3 = "S3"
+    LOCAL = "LOCAL"
 
 
 class Lecture(Base):
@@ -35,6 +47,13 @@ class Lecture(Base):
         "ParentLectureId", BigInteger, nullable=True
     )
     url: Mapped[Optional[str]] = mapped_column("Url", String(200), nullable=True)
+    storage_type: Mapped[StorageType] = mapped_column(
+        "StorageType",
+        Enum(StorageType),
+        nullable=False,
+        default=StorageType.S3,
+        server_default=StorageType.S3.value,
+    )
     file_name: Mapped[Optional[str]] = mapped_column(
         "FileName", String(200), nullable=True
     )
@@ -54,6 +73,7 @@ class LectureBase(CamelModel):
     course_key: str
     kind: Optional[int] = None
     url: Optional[str] = None
+    storage_type: StorageType = StorageType.S3
     file_name: Optional[str] = None
     sort_no: int = 0
     parent_lecture_key: Optional[str] = None
@@ -66,6 +86,7 @@ class LectureCreate(LectureBase):
 class LectureUpdate(LectureBase):
     title: Optional[str] = None
     course_key: Optional[str] = None
+    storage_type: Optional[StorageType] = None
     sort_no: Optional[int] = None
 
 
@@ -76,6 +97,7 @@ class LectureResponse(CamelModel):
     course_key: str
     parent_lecture_key: Optional[str]
     url: Optional[str]
+    storage_type: StorageType
     file_name: Optional[str]
     left: Optional[int]
     right: Optional[int]

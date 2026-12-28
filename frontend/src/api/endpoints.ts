@@ -19,6 +19,7 @@ export const endpoints = {
     adminMultipartAbort: "/admin/upload/multipart/abort",
     adminMultipartList: "/admin/upload/multipart/list",
     adminUploadDocument: "/admin/upload/document",
+    adminUploadLocal: "/admin/upload/",
     // User endpoints
     usersMe: "/users/me",
     // Student endpoints

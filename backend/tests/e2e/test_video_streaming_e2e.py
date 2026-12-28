@@ -287,6 +287,18 @@ class TestCreateLocalStreamSession:
         assert resp.status_code == 400
         assert "動画タイプではありません" in resp.json()["detail"]
 
+    def test_create_local_stream_session_s3_lecture_returns_400(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        """A video lecture stored on S3 must go through the CloudFront/HLS flow."""
+        resp = test_client.post(_session_url(SEED_COURSE_KEY, SEED_VIDEO_LECTURE_KEY))
+        assert resp.status_code == 400
+        assert "ローカル保存ではありません" in resp.json()["detail"]
+
     def test_create_local_stream_session_no_url_returns_404(
         self,
         test_client: TestClient,
@@ -561,6 +573,18 @@ class TestStreamLocalVideo:
         token = _make_token(SEED_LOCAL_VIDEO_LECTURE_KEY, user_key=NONEXISTENT_USER_KEY)
         resp = test_client.get(_stream_url(SEED_LOCAL_VIDEO_LECTURE_KEY, token))
         assert resp.status_code == 401
+
+    def test_stream_local_video_s3_lecture_returns_400(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+        seed_video_lecture: Lecture,
+    ) -> None:
+        """Even with a valid token, an S3 lecture cannot be read from the local directory."""
+        token = _make_token(SEED_VIDEO_LECTURE_KEY)
+        resp = test_client.get(_stream_url(SEED_VIDEO_LECTURE_KEY, token))
+        assert resp.status_code == 400
 
     def test_stream_local_video_nonexistent_lecture_returns_404(
         self,

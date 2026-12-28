@@ -21,7 +21,7 @@ from services.cloudfront_service import cloudfront_service
 from services.local_stream_service import local_stream_service
 from crud.video_processing_crud import get_latest_by_lecture_id
 from models.course import Course
-from models.lecture import Lecture
+from models.lecture import Lecture, StorageType
 from models.user import User
 from models.video_streaming import (
     HlsStreamResponse,
@@ -240,6 +240,11 @@ def create_local_stream_session(
             status_code=400, detail="この講義は動画タイプではありません"
         )
 
+    if lecture.storage_type != StorageType.LOCAL:
+        raise HTTPException(
+            status_code=400, detail="この講義はローカル保存ではありません"
+        )
+
     # ファイルの存在を事前確認（無効なセッションを発行しない）
     local_stream_service.resolve_path(lecture.url)
 
@@ -271,6 +276,10 @@ def stream_local_video(
     """
     current_user = local_stream_service.authenticate(db, token, lecture_key)
     lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
+    if lecture.storage_type != StorageType.LOCAL:
+        raise HTTPException(
+            status_code=400, detail="この講義はローカル保存ではありません"
+        )
     path = local_stream_service.resolve_path(lecture.url)
 
     file_size = os.path.getsize(path)

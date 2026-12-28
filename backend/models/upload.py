@@ -75,6 +75,13 @@ class DocumentUploadResponse(CamelModel):
     message: str
 
 
+class LocalUploadResponse(CamelModel):
+    filename: str  # アップロード時の元ファイル名
+    url: str  # 保存ファイル名。lecture.url に保存し、storage_type を LOCAL にする
+    file_size: int
+    message: str
+
+
 class MultipartUploadListResponse(CamelModel):
     success: bool
     uploads: List[Dict[str, Any]]

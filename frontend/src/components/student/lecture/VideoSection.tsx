@@ -1,10 +1,11 @@
 import React from "react";
-import { ProcessingStatus } from "../../../types/videoProcessing";
+import { ProcessingStatus, VideoSourceType } from "../../../types/videoProcessing";
 import MaterialIcon from "../../ui/MaterialIcon";
-import HlsVideoPlayer from "./HlsVideoPlayer";
+import VideoPlayer from "./VideoPlayer";
 
 type VideoSectionProps = {
     streamUrl?: string;
+    sourceType?: VideoSourceType;
     signingQueryString?: string;
     thumbnailUrl?: string;
     title: string;
@@ -17,6 +18,7 @@ type VideoSectionProps = {
 
 const VideoSection: React.FC<VideoSectionProps> = ({
     streamUrl,
+    sourceType,
     signingQueryString,
     thumbnailUrl,
     title,
@@ -42,8 +44,9 @@ const VideoSection: React.FC<VideoSectionProps> = ({
     if (streamUrl) {
         return (
             <section className="relative w-full overflow-hidden bg-black">
-                <HlsVideoPlayer
+                <VideoPlayer
                     streamUrl={streamUrl}
+                    sourceType={sourceType}
                     signingQueryString={signingQueryString}
                     thumbnailUrl={thumbnailUrl}
                     title={title}

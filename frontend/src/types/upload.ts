@@ -1,4 +1,4 @@
-// --- Multipart Init ---
+﻿// --- Multipart Init ---
 
 export interface MultipartUploadInitRequest {
     filename: string
@@ -74,5 +74,14 @@ export interface DocumentUploadResponse {
     s3Url: string
     fileSize: number
     displayFilename: string
+    message: string
+}
+
+// --- Local Upload (uploads directory) ---
+
+export interface LocalUploadResponse {
+    filename: string
+    url: string // 保存ファイル名。lecture.url に保存し、storageType を LOCAL にする
+    fileSize: number
     message: string
 }

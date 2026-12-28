@@ -70,3 +70,11 @@ export interface HlsStreamResponse {
     expiresInMinutes: number;
     signingQueryString: string;
 }
+
+export interface LocalStreamSessionResponse {
+    url: string;
+    expiresInMinutes: number;
+}
+
+/** hls: HLS (.m3u8) / progressive: mp4 等のプログレッシブ再生 */
+export type VideoSourceType = 'hls' | 'progressive';

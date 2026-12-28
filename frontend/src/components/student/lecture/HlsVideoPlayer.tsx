@@ -4,9 +4,11 @@ import Plyr from "plyr";
 import "plyr/dist/plyr.css";
 import { toast } from "react-toastify";
 import { postLectureProgress } from "../../../api/studentLectureApi";
+import type { VideoSourceType } from "../../../types/videoProcessing";
 
 type HlsVideoPlayerProps = {
     streamUrl: string;
+    sourceType?: VideoSourceType;
     signingQueryString?: string;
     thumbnailUrl?: string;
     title: string;
@@ -17,6 +19,7 @@ type HlsVideoPlayerProps = {
 
 const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
     streamUrl,
+    sourceType = "hls",
     signingQueryString,
     thumbnailUrl,
     title,
@@ -104,7 +107,7 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
             });
         };
 
-        if (Hls.isSupported()) {
+        if (sourceType === "hls" && Hls.isSupported()) {
             const hls = new Hls({
                 xhrSetup: signingQueryString
                     ? (xhr, url) => {
@@ -161,8 +164,8 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
 
             hls.loadSource(streamUrl);
             hls.attachMedia(video);
-        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-            // Safari native HLS — Plyr without quality control
+        } else if (sourceType === "progressive" || video.canPlayType("application/vnd.apple.mpegurl")) {
+            // Native playback (progressive mp4 or Safari native HLS) — Plyr without quality control
             const player = new Plyr(video);
             plyrRef.current = player;
             video.src = streamUrl;
@@ -189,7 +192,7 @@ const HlsVideoPlayer: React.FC<HlsVideoPlayerProps> = ({
                 hlsRef.current = null;
             }
         };
-    }, [streamUrl, signingQueryString, lectureKey]);
+    }, [streamUrl, sourceType, signingQueryString, lectureKey]);
 
     // 進捗ロード完了で initialPosition が遅れて到着するケースを別 effect で処理。
     // プレイヤー初期化済みかつ未シーク時のみ適用し、再生中の破棄/再生成を回避する。

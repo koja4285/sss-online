@@ -1,12 +1,13 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import axios from 'axios'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify'
 import { fetchLecture, updateLecture, deleteLecture } from '../../../api/adminLectureApi'
 import { fetchCourse } from '../../../api/adminCourseApi'
-import { uploadDocument } from '../../../api/adminUploadApi'
+import { uploadDocument, uploadLocalVideo } from '../../../api/adminUploadApi'
 import MultipartUploadProgress from '../../../components/MultipartUploadProgress'
 import { UploadProgress, uploadVideoMultipart } from '../../../services/multipartUpload'
-import { Lecture, LectureKind, LectureUpdate } from '../../../types/lectures'
+import { Lecture, LectureKind, LectureUpdate, StorageType } from '../../../types/lectures'
 import { Course } from '../../../types/courses'
 
 interface UploadState {
@@ -15,13 +16,18 @@ interface UploadState {
     isUploading: boolean
     isUploaded: boolean
     error: string | null
-    s3Key?: string
+    storedUrl?: string // lecture.url に保存する値 (S3: オブジェクトキー / LOCAL: 保存ファイル名)
     displayFilename?: string
 }
 
 const kindOptions = [
     { value: LectureKind.Video, label: '動画', icon: 'movie' },
     { value: LectureKind.Document, label: '資料', icon: 'picture_as_pdf' },
+]
+
+const storageOptions = [
+    { value: StorageType.S3, label: 'S3 (AWS)', icon: 'cloud' },
+    { value: StorageType.LOCAL, label: 'ローカル', icon: 'dns' },
 ]
 
 export default function AdminLectureEdit() {
@@ -35,6 +41,7 @@ export default function AdminLectureEdit() {
 
     const [title, setTitle] = useState('')
     const [kind, setKind] = useState<LectureKind>(LectureKind.Video)
+    const [storageType, setStorageType] = useState<StorageType>(StorageType.S3)
     const [sortNo, setSortNo] = useState(0)
     const [description, setDescription] = useState('')
 
@@ -56,6 +63,7 @@ export default function AdminLectureEdit() {
                 setLecture(data)
                 setTitle(data.title)
                 setKind(data.kind ?? LectureKind.Video)
+                setStorageType(data.storageType)
                 setSortNo(data.sortNo)
 
                 // Fetch course info
@@ -99,6 +107,31 @@ export default function AdminLectureEdit() {
         setUploadState({ file, progress: 0, isUploading: true, isUploaded: false, error: null })
         setMultipartProgress(null)
 
+        if (storageType === StorageType.LOCAL) {
+            try {
+                const result = await uploadLocalVideo(
+                    file,
+                    (progress) => setUploadState(prev => ({ ...prev, progress })),
+                )
+                setUploadState(prev => ({
+                    ...prev,
+                    isUploading: false,
+                    isUploaded: true,
+                    error: null,
+                    storedUrl: result.url,
+                    displayFilename: result.filename,
+                }))
+                toast.success('動画のアップロードが完了しました')
+            } catch (err) {
+                const detail = axios.isAxiosError(err) ? err.response?.data?.detail : undefined
+                const message = detail || 'アップロードに失敗しました'
+                setUploadState(prev => ({ ...prev, isUploading: false, error: message }))
+                toast.error(message)
+                if (fileInputRef.current) fileInputRef.current.value = ''
+            }
+            return
+        }
+
         try {
             const result = await uploadVideoMultipart(
                 file,
@@ -120,7 +153,7 @@ export default function AdminLectureEdit() {
                     isUploading: false,
                     isUploaded: true,
                     error: null,
-                    s3Key: result.s3Key,
+                    storedUrl: result.s3Key,
                     displayFilename: result.displayFilename,
                 }))
             }
@@ -148,7 +181,7 @@ export default function AdminLectureEdit() {
                 isUploading: false,
                 isUploaded: true,
                 error: null,
-                s3Key: result.s3Key,
+                storedUrl: result.s3Key,
                 displayFilename: result.displayFilename,
             }))
             toast.success('ドキュメントのアップロードが完了しました')
@@ -165,6 +198,11 @@ export default function AdminLectureEdit() {
             toast.error('講義タイトルを入力してください')
             return
         }
+        // 保存先を変えると既存の url は使えないため、新しいファイルが必要
+        if (storageType !== lecture.storageType && !uploadState.isUploaded) {
+            toast.error('保存先を変更する場合は、ファイルを再アップロードしてください')
+            return
+        }
 
         setSaving(true)
         try {
@@ -175,8 +213,9 @@ export default function AdminLectureEdit() {
             }
 
             // Include new file info if a new file was uploaded
-            if (uploadState.isUploaded && uploadState.s3Key) {
-                payload.url = uploadState.s3Key
+            if (uploadState.isUploaded && uploadState.storedUrl) {
+                payload.url = uploadState.storedUrl
+                payload.storageType = kind === LectureKind.Video ? storageType : StorageType.S3
                 payload.fileName = uploadState.displayFilename || uploadState.file?.name
             }
 
@@ -326,6 +365,8 @@ export default function AdminLectureEdit() {
                                         type="button"
                                         onClick={() => {
                                             setKind(option.value)
+                                            // ローカル保存は動画のみ対応
+                                            if (option.value !== LectureKind.Video) setStorageType(StorageType.S3)
                                             // Reset file input when type changes
                                             if (fileInputRef.current) fileInputRef.current.value = ''
                                             setUploadState({
@@ -344,6 +385,45 @@ export default function AdminLectureEdit() {
                                 ))}
                             </div>
                         </div>
+
+                        {/* Storage Selection (動画のみ) */}
+                        {kind === LectureKind.Video && (
+                            <div className="space-y-2">
+                                <label className="block text-xs font-label font-bold text-outline uppercase tracking-wider">
+                                    保存先
+                                </label>
+                                <div className="flex gap-3">
+                                    {storageOptions.map((option) => (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            disabled={uploadState.isUploading}
+                                            onClick={() => {
+                                                setStorageType(option.value)
+                                                // 保存先が変わるとアップロード済みファイルは無効
+                                                if (fileInputRef.current) fileInputRef.current.value = ''
+                                                setUploadState({
+                                                    file: null, progress: 0, isUploading: false,
+                                                    isUploaded: false, error: null,
+                                                })
+                                            }}
+                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-all disabled:opacity-50 ${storageType === option.value
+                                                ? 'bg-primary text-white shadow-lg shadow-primary/20'
+                                                : 'bg-surface-container-high text-on-surface-variant hover:bg-surface-container-highest'
+                                                }`}
+                                        >
+                                            <span className="material-symbols-outlined text-sm">{option.icon}</span>
+                                            {option.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                {storageType !== lecture.storageType && (
+                                    <p className="text-xs text-on-surface-variant">
+                                        保存先を変更するには、新しい保存先へファイルをアップロードしてください。
+                                    </p>
+                                )}
+                            </div>
+                        )}
 
                         {/* Sort Order */}
                         <div className="space-y-2">
@@ -422,8 +502,8 @@ export default function AdminLectureEdit() {
                             )}
                         </div>
 
-                        {/* Upload Progress (Video) */}
-                        {kind === LectureKind.Video && uploadState.file && (
+                        {/* Upload Progress (Video / S3 multipart) */}
+                        {kind === LectureKind.Video && storageType === StorageType.S3 && uploadState.file && (
                             <div className="mb-6">
                                 <MultipartUploadProgress
                                     progress={multipartProgress}
@@ -434,8 +514,8 @@ export default function AdminLectureEdit() {
                             </div>
                         )}
 
-                        {/* Upload Progress Bar (Legacy/PDF) */}
-                        {kind !== LectureKind.Video && uploadState.file && uploadState.isUploading && (
+                        {/* Upload Progress Bar (PDF / ローカル動画) */}
+                        {(kind !== LectureKind.Video || storageType === StorageType.LOCAL) && uploadState.file && uploadState.isUploading && (
                             <div className="mb-6">
                                 <div className="flex justify-between text-[10px] font-bold text-outline uppercase mb-2">
                                     <span>アップロード進捗</span>

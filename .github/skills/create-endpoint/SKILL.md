@@ -77,6 +77,14 @@ Do not hand-write `db.query(...).filter(key == ...).first()` + 404 for key looku
 - Put the value in `backend/.env`, document it with a comment in `.env.example`, add it to `.env.test`, and add `os.environ.setdefault(...)` in `backend/tests/conftest.py`.
 - Read via `from config import settings`. Never write `1024 * 1024`, `60`, `"uploads"`, etc. inline in a route or service.
 - Only true protocol constants (e.g. a JWT `purpose` identifier, HTTP header names) may be class constants in a service.
+- **Never put a value in `.env` that must not change once set.** If a value gets persisted into data (e.g. a marker/prefix stored in a column), it is not a setting — model it as data instead (see below).
+
+## Variants (e.g. S3 vs LOCAL storage): use a column, not URL sniffing or copies
+
+- Do not infer a record's variant from the format of another field (e.g. a `/uploads/` prefix in `lecture.url`). Add an explicit enum column (`Lecture.storage_type`: `StorageType.S3 | LOCAL`) and branch on it.
+- Do not copy an endpoint (or a frontend page) to support a variant. Keep one CRUD endpoint, add the field to `Create`/`Update`/`Response`, and branch inside. Separate endpoints are only for genuinely different mechanisms (e.g. S3 multipart upload vs local upload, CloudFront HLS vs token stream).
+- Validate invalid combinations in the router with a 400 (e.g. LOCAL is video-only).
+- Any schema change needs an Alembic migration in `backend/migrations/versions/` (existing rows must get a sensible `server_default`), verified with `alembic upgrade head` / `downgrade -1` / `upgrade head`.
 
 ## Layering
 

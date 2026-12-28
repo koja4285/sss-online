@@ -6,6 +6,14 @@ export enum LectureKind {
     Quiz = 3
 }
 
+/** メディアファイルの保存先。S3: S3+CloudFront(HLS) / LOCAL: サーバーのローカルディレクトリ */
+export const StorageType = {
+    S3: 'S3',
+    LOCAL: 'LOCAL',
+} as const;
+
+export type StorageType = typeof StorageType[keyof typeof StorageType];
+
 export interface Lecture {
     lectureKey: string;
     title: string;
@@ -13,6 +21,7 @@ export interface Lecture {
     courseKey: string;
     parentLectureKey?: string;
     url?: string;
+    storageType: StorageType;
     fileName?: string;
     left?: number;
     right?: number;
@@ -75,6 +84,7 @@ export interface LectureCreate {
     courseKey: string;
     kind?: LectureKind;
     url?: string;
+    storageType?: StorageType;
     fileName?: string;
     sortNo?: number;
     parentLectureKey?: string;
@@ -84,6 +94,7 @@ export interface LectureUpdate {
     title?: string;
     kind?: LectureKind;
     url?: string;
+    storageType?: StorageType;
     fileName?: string;
     sortNo?: number;
     parentLectureKey?: string;

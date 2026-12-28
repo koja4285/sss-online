@@ -1,4 +1,4 @@
-"""
+﻿"""
 E2E service tests for /admin/upload endpoints.
 
 These tests hit real FastAPI endpoints backed by a real MySQL database.
@@ -10,15 +10,17 @@ test_s3_service.py and test_s3_multipart_service.py.
 Each test is isolated via the savepoint pattern (see e2e/conftest.py).
 """
 
-from io import BytesIO
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
+from config import settings
 from models.course import Course
 from models.user import User
 from tests.e2e.conftest import (
+    SEED_COURSE_KEY,
     SEED_COURSE_WITH_LECTURES_KEY,
 )
 
@@ -93,53 +95,189 @@ def mock_s3_multipart():
 
 
 # ===================================================================
-# POST /admin/upload/ (legacy local upload)
+# POST /admin/upload/ (local video upload to the uploads directory)
+# Files are written to a temporary directory (see local_upload_dir fixture).
 # ===================================================================
+
+VIDEO_BYTES = b"\x00\x01\x02\x03" * 512  # 2048 bytes
+
+
+def _upload_local(
+    client: TestClient,
+    filename: str = "lesson.mp4",
+    content: bytes = VIDEO_BYTES,
+    content_type: str = "video/mp4",
+):
+    return client.post(
+        f"{BASE_URL}/", files={"file": (filename, content, content_type)}
+    )
+
+
+def _stored_path(upload_dir: Path, url: str) -> Path:
+    return upload_dir / url
 
 
 class TestLocalUpload:
     def test_upload_file_success(
-        self, test_client: TestClient, seed_admin_user: User
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        local_upload_dir: Path,
     ) -> None:
-        with (
-            patch("routers.admin_upload.os.path.exists", return_value=False),
-            patch("builtins.open", create=True) as mock_open,
-        ):
-            mock_open.return_value.__enter__ = Mock(return_value=BytesIO())
-            mock_open.return_value.__exit__ = Mock(return_value=False)
-
-            resp = test_client.post(
-                f"{BASE_URL}/",
-                files={"file": ("test.txt", b"hello world", "text/plain")},
-            )
-
+        resp = _upload_local(test_client)
         assert resp.status_code == 200
+
         data = resp.json()
-        assert data["filename"] == "test.txt"
-        assert data["url"] == "/uploads/test.txt"
+        assert data["filename"] == "lesson.mp4"
+        assert data["fileSize"] == len(VIDEO_BYTES)
+        assert "/" not in data["url"]
+        assert data["url"].endswith("_lesson.mp4")
+        assert _stored_path(local_upload_dir, data["url"]).read_bytes() == VIDEO_BYTES
+
+    def test_upload_same_name_gets_unique_urls(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        local_upload_dir: Path,
+    ) -> None:
+        first = _upload_local(test_client, content=b"first").json()
+        second = _upload_local(test_client, content=b"second").json()
+
+        assert first["url"] != second["url"]
+        assert _stored_path(local_upload_dir, first["url"]).read_bytes() == b"first"
+        assert _stored_path(local_upload_dir, second["url"]).read_bytes() == b"second"
+
+    def test_upload_creates_missing_directory(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        target = tmp_path / "not_yet_created"
+        monkeypatch.setattr(settings, "local_upload_dir", str(target))
+
+        resp = _upload_local(test_client)
+        assert resp.status_code == 200
+        assert len(list(target.iterdir())) == 1
 
     def test_upload_no_filename(
         self, test_client: TestClient, seed_admin_user: User
     ) -> None:
-        resp = test_client.post(
-            f"{BASE_URL}/",
-            files={"file": ("", b"hello world", "text/plain")},
-        )
+        resp = _upload_local(test_client, filename="")
         # FastAPI/Starlette validates UploadFile before reaching the handler
         assert resp.status_code in (400, 422)
 
-    def test_upload_duplicate_file(
+    def test_upload_missing_file_returns_422(
         self, test_client: TestClient, seed_admin_user: User
     ) -> None:
-        with patch("routers.admin_upload.os.path.exists", return_value=True):
-            resp = test_client.post(
-                f"{BASE_URL}/",
-                files={"file": ("existing.txt", b"data", "text/plain")},
-            )
+        resp = test_client.post(f"{BASE_URL}/")
+        assert resp.status_code == 422
+
+    def test_upload_non_video_content_type_returns_400(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        local_upload_dir: Path,
+    ) -> None:
+        resp = _upload_local(test_client, content_type="text/plain")
+        assert resp.status_code == 400
+        assert "動画ファイル" in resp.json()["detail"]
+
+    def test_upload_unsupported_extension_returns_400(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        local_upload_dir: Path,
+    ) -> None:
+        resp = _upload_local(test_client, filename="malware.exe")
+        assert resp.status_code == 400
+        assert "サポートされていないファイル形式" in resp.json()["detail"]
+
+    def test_upload_no_extension_returns_400(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        local_upload_dir: Path,
+    ) -> None:
+        resp = _upload_local(test_client, filename="lesson")
+        assert resp.status_code == 400
+
+    def test_upload_too_large_returns_413_and_cleans_up(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        local_upload_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(settings, "max_upload_file_size_gb", 0)
+
+        resp = _upload_local(test_client)
+
+        assert resp.status_code == 413
+        # only the pre-seeded sample.mp4 remains
+        assert [p.name for p in local_upload_dir.iterdir()] == ["sample.mp4"]
+
+    def test_upload_path_traversal_filename_stays_in_directory(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        local_upload_dir: Path,
+    ) -> None:
+        resp = _upload_local(test_client, filename="../../evil.mp4")
         assert resp.status_code == 200
-        data = resp.json()
-        assert data["filename"] == "existing.txt"
-        assert data["url"] == "/uploads/existing.txt"
+
+        stored = _stored_path(local_upload_dir, resp.json()["url"])
+        assert stored.exists()
+        assert stored.parent == local_upload_dir
+        assert not (local_upload_dir.parent / "evil.mp4").exists()
+
+    def test_upload_student_returns_403(
+        self,
+        test_client: TestClient,
+        as_student: User,
+        local_upload_dir: Path,
+    ) -> None:
+        resp = _upload_local(test_client)
+        assert resp.status_code == 403
+        assert [p.name for p in local_upload_dir.iterdir()] == ["sample.mp4"]
+
+    def test_upload_create_lecture_and_stream(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+        local_upload_dir: Path,
+    ) -> None:
+        """Full local flow: upload -> create lecture -> issue session -> stream."""
+        upload = _upload_local(test_client).json()
+
+        # No HLS conversion is started for local files
+        with patch("routers.admin_lectures.mediaconvert_service") as mock_mc:
+            create_resp = test_client.post(
+                "/admin/lectures",
+                json={
+                    "title": "ローカル動画講義",
+                    "courseKey": SEED_COURSE_KEY,
+                    "kind": 1,
+                    "url": upload["url"],
+                    "storageType": "LOCAL",
+                    "fileName": upload["filename"],
+                },
+            )
+        assert create_resp.status_code == 201
+        mock_mc.start_processing_background.assert_not_called()
+        lecture = create_resp.json()
+        assert lecture["videoProcessingStatus"] is None
+
+        session = test_client.post(
+            f"/courses/{SEED_COURSE_KEY}/lectures/{lecture['lectureKey']}/local-stream-session"
+        )
+        assert session.status_code == 200
+
+        stream = test_client.get(session.json()["url"])
+        assert stream.status_code == 200
+        assert stream.content == VIDEO_BYTES
 
 
 # ===================================================================

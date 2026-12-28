@@ -6,9 +6,15 @@ from crud import video_processing_crud
 from crud.key_utils import resolve_key, resolve_keys_batch
 from db import get_db
 from services.mediaconvert_service import mediaconvert_service
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from models.course import Course
-from models.lecture import Lecture, LectureCreate, LectureResponse, LectureUpdate
+from models.lecture import (
+    Lecture,
+    LectureCreate,
+    LectureResponse,
+    LectureUpdate,
+    StorageType,
+)
 from models.video_processing import ProcessingStatus
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -17,6 +23,15 @@ router = APIRouter(
     prefix="/admin/lectures",
     tags=["admin", "lectures"],
 )
+
+
+def _validate_storage_type(kind: Optional[int], storage_type: StorageType) -> None:
+    """LOCAL 保存は動画(kind=1)のみ対応。"""
+    if storage_type == StorageType.LOCAL and kind != 1:
+        raise HTTPException(
+            status_code=400,
+            detail="ローカル保存は動画講義のみ対応しています",
+        )
 
 
 def _build_lecture_response(
@@ -54,6 +69,7 @@ def _build_lecture_response(
         course_key=course_key,
         parent_lecture_key=parent_lecture_key,
         url=lecture.url,
+        storage_type=lecture.storage_type,
         file_name=lecture.file_name,
         left=lecture.left,
         right=lecture.right,
@@ -147,6 +163,7 @@ def create_lecture(
 ):
     # Resolve course key to internal ID
     db_course = resolve_key(db, Course, Course.course_key, lecture.course_key)
+    _validate_storage_type(lecture.kind, lecture.storage_type)
 
     # Resolve parent lecture key if provided
     parent_id = None
@@ -168,6 +185,7 @@ def create_lecture(
         course_id=db_course.id,
         kind=lecture.kind,
         url=lecture.url,
+        storage_type=lecture.storage_type,
         file_name=lecture.file_name,
         sort_no=max_sort_no + 1,
         parent_lecture_id=parent_id,
@@ -177,7 +195,12 @@ def create_lecture(
     db.refresh(db_lecture)
 
     # 動画レクチャー (kind=1) でURLが設定されている場合、HLS変換を自動開始
-    if db_lecture.kind == 1 and db_lecture.url:
+    # (LOCAL 保存の動画はそのまま配信するため変換対象外)
+    if (
+        db_lecture.kind == 1
+        and db_lecture.url
+        and db_lecture.storage_type == StorageType.S3
+    ):
         background_tasks.add_task(
             mediaconvert_service.start_processing_background,
             db_lecture.id,
@@ -198,7 +221,16 @@ def update_lecture(
     db_lecture = resolve_key(db, Lecture, Lecture.lecture_key, lecture_key)
 
     old_url = db_lecture.url
+    old_storage_type = db_lecture.storage_type
     update_data = lecture_update.model_dump(exclude_unset=True)
+
+    # storage_type は NOT NULL。null が送られた場合は変更しない
+    if update_data.get("storage_type") is None:
+        update_data.pop("storage_type", None)
+    _validate_storage_type(
+        update_data.get("kind", db_lecture.kind),
+        update_data.get("storage_type", db_lecture.storage_type),
+    )
 
     # Resolve course_key to internal course_id if provided
     if "course_key" in update_data:
@@ -221,8 +253,13 @@ def update_lecture(
     db.commit()
     db.refresh(db_lecture)
 
-    # 動画ファイルが変更された場合、HLS変換を自動開始
-    if db_lecture.kind == 1 and db_lecture.url and db_lecture.url != old_url:
+    # 動画ファイルまたは保存先が変更された場合、HLS変換を自動開始 (LOCAL 保存の動画は対象外)
+    if (
+        db_lecture.kind == 1
+        and db_lecture.url
+        and db_lecture.storage_type == StorageType.S3
+        and (db_lecture.url != old_url or old_storage_type != StorageType.S3)
+    ):
         background_tasks.add_task(
             mediaconvert_service.start_processing_background,
             db_lecture.id,

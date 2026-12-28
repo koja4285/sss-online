@@ -1,4 +1,4 @@
-"""
+﻿"""
 E2E service tests for /admin/lectures endpoints.
 
 These tests hit real FastAPI endpoints backed by a real MySQL database.
@@ -8,6 +8,7 @@ Each test is isolated via the savepoint pattern (see e2e/conftest.py).
 import string
 import uuid
 from typing import List
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -384,3 +385,149 @@ class TestFullCrudLifecycle:
         # 6. Verify gone
         gone_resp = test_client.get(f"{BASE_URL}/{lecture_key}")
         assert gone_resp.status_code == 404
+
+
+# ===================================================================
+# Storage type (S3 / LOCAL) and HLS conversion trigger
+# ===================================================================
+
+
+def _lecture_payload(**overrides) -> dict:
+    payload = {
+        "title": "保存先テスト",
+        "courseKey": SEED_COURSE_KEY,
+        "kind": 1,
+        "url": "videos/course_1/video.mp4",
+    }
+    payload.update(overrides)
+    return payload
+
+
+class TestLectureStorageType:
+    def test_create_lecture_defaults_to_s3(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+    ) -> None:
+        with patch("routers.admin_lectures.mediaconvert_service"):
+            resp = test_client.post(BASE_URL, json=_lecture_payload())
+        assert resp.status_code == 201
+        assert resp.json()["storageType"] == "S3"
+
+    def test_create_s3_video_lecture_starts_processing(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+    ) -> None:
+        with patch("routers.admin_lectures.mediaconvert_service") as mock_mc:
+            resp = test_client.post(BASE_URL, json=_lecture_payload(storageType="S3"))
+        assert resp.status_code == 201
+        mock_mc.start_processing_background.assert_called_once()
+
+    def test_create_local_video_lecture_skips_processing(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+    ) -> None:
+        with patch("routers.admin_lectures.mediaconvert_service") as mock_mc:
+            resp = test_client.post(
+                BASE_URL,
+                json=_lecture_payload(
+                    storageType="LOCAL", url="abc_video.mp4", fileName="video.mp4"
+                ),
+            )
+        assert resp.status_code == 201
+        data = resp.json()
+        assert data["storageType"] == "LOCAL"
+        assert data["url"] == "abc_video.mp4"
+        mock_mc.start_processing_background.assert_not_called()
+
+    def test_create_local_non_video_lecture_returns_400(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+    ) -> None:
+        resp = test_client.post(
+            BASE_URL,
+            json=_lecture_payload(kind=2, storageType="LOCAL", url="report.pdf"),
+        )
+        assert resp.status_code == 400
+        assert "ローカル保存は動画講義のみ" in resp.json()["detail"]
+
+    def test_create_lecture_invalid_storage_type_returns_422(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_course: Course,
+    ) -> None:
+        resp = test_client.post(BASE_URL, json=_lecture_payload(storageType="FTP"))
+        assert resp.status_code == 422
+
+    def test_update_to_local_skips_processing(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_lectures: List[Lecture],
+    ) -> None:
+        with patch("routers.admin_lectures.mediaconvert_service") as mock_mc:
+            resp = test_client.put(
+                f"{BASE_URL}/{SEED_LECTURE_KEYS[0]}",
+                json={"kind": 1, "storageType": "LOCAL", "url": "abc_video.mp4"},
+            )
+        assert resp.status_code == 200
+        assert resp.json()["storageType"] == "LOCAL"
+        mock_mc.start_processing_background.assert_not_called()
+
+    def test_update_local_lecture_to_non_video_returns_400(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_local_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.put(
+            f"{BASE_URL}/{seed_local_video_lecture.lecture_key}", json={"kind": 2}
+        )
+        assert resp.status_code == 400
+
+    def test_update_switch_local_to_s3_starts_processing(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_local_video_lecture: Lecture,
+    ) -> None:
+        """Switching to S3 with a new key triggers HLS conversion."""
+        with patch("routers.admin_lectures.mediaconvert_service") as mock_mc:
+            resp = test_client.put(
+                f"{BASE_URL}/{seed_local_video_lecture.lecture_key}",
+                json={"storageType": "S3", "url": "videos/course_1/new.mp4"},
+            )
+        assert resp.status_code == 200
+        assert resp.json()["storageType"] == "S3"
+        mock_mc.start_processing_background.assert_called_once()
+
+    def test_update_without_storage_type_keeps_it(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_local_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.put(
+            f"{BASE_URL}/{seed_local_video_lecture.lecture_key}",
+            json={"title": "タイトルだけ変更"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["storageType"] == "LOCAL"
+
+    def test_get_lecture_returns_storage_type(
+        self,
+        test_client: TestClient,
+        seed_admin_user: User,
+        seed_local_video_lecture: Lecture,
+    ) -> None:
+        resp = test_client.get(f"{BASE_URL}/{seed_local_video_lecture.lecture_key}")
+        assert resp.status_code == 200
+        assert resp.json()["storageType"] == "LOCAL"

@@ -1,4 +1,4 @@
-"""
+﻿"""
 E2E test fixtures — real MySQL database with per-test savepoint isolation.
 
 Tables are created once per session via Base.metadata.create_all().
@@ -23,7 +23,7 @@ from db import Base, get_db
 from config import settings
 from main import app
 from models.course import Course
-from models.lecture import Lecture
+from models.lecture import Lecture, StorageType
 from models.user import User
 
 # Ensure all models are registered on Base.metadata
@@ -536,6 +536,7 @@ def _add_local_video_lecture(
         course_id=course.id,
         kind=1,
         url=url,
+        storage_type=StorageType.LOCAL,
         sort_no=sort_no,
     )
     db_session.add(lec)
@@ -552,7 +553,7 @@ def seed_local_video_lecture(
         db_session,
         seed_course,
         SEED_LOCAL_VIDEO_LECTURE_KEY,
-        "/uploads/sample.mp4",
+        "sample.mp4",
         31,
     )
 
@@ -566,7 +567,7 @@ def seed_local_video_other_lecture(
         db_session,
         seed_course,
         SEED_LOCAL_VIDEO_OTHER_LECTURE_KEY,
-        "/uploads/sample.mp4",
+        "sample.mp4",
         32,
     )
 
@@ -590,7 +591,7 @@ def seed_local_video_missing_file_lecture(
         db_session,
         seed_course,
         SEED_LOCAL_VIDEO_MISSING_FILE_LECTURE_KEY,
-        "/uploads/missing.mp4",
+        "missing.mp4",
         34,
     )
 
@@ -605,6 +606,6 @@ def seed_local_video_traversal_lecture(
         db_session,
         seed_course,
         SEED_LOCAL_VIDEO_TRAVERSAL_LECTURE_KEY,
-        "/uploads/../secret.mp4",
+        "../secret.mp4",
         35,
     )

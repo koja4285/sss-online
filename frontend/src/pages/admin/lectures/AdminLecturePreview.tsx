@@ -3,13 +3,13 @@ import { Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'react-toastify'
 import { fetchLecture } from '../../../api/adminLectureApi'
-import { fetchDocumentUrl, fetchStreamUrl, fetchThumbnailUrl } from '../../../api/videoStreamingApi'
+import { createLocalStreamSession, fetchDocumentUrl, fetchStreamUrl, fetchThumbnailUrl } from '../../../api/videoStreamingApi'
 import { startVideoProcessing } from '../../../api/videoProcessingApi'
 import { ProcessingStatus } from '../../../types/videoProcessing'
 import VideoProcessingStatus from '../../../components/VideoProcessingStatus'
 import PdfSection from '../../../components/student/lecture/PdfSection'
 import VideoSection from '../../../components/student/lecture/VideoSection'
-import { Lecture, LectureKind } from '../../../types/lectures'
+import { Lecture, LectureKind, StorageType } from '../../../types/lectures'
 
 export default function AdminLecturePreview() {
     const { lectureKey } = useSearch({ from: '/admin/lecture/preview' })
@@ -42,6 +42,23 @@ export default function AdminLecturePreview() {
 
     useEffect(() => {
         if (!lecture || lecture.kind !== LectureKind.Video) return
+
+        // ローカル保存: トークン付きURLで直接再生(HLS変換・サムネイルなし)
+        if (lecture.storageType === StorageType.LOCAL) {
+            const loadLocalStream = async () => {
+                setStreamLoading(true)
+                try {
+                    const session = await createLocalStreamSession(lecture.courseKey, lectureKey)
+                    setStreamUrl(session.url)
+                } catch {
+                    toast.error('動画の読み込みに失敗しました')
+                } finally {
+                    setStreamLoading(false)
+                }
+            }
+            loadLocalStream()
+            return
+        }
 
         const loadStreamUrls = async () => {
             setStreamLoading(true)
@@ -136,6 +153,7 @@ export default function AdminLecturePreview() {
 
     const isVideo = lecture.kind === LectureKind.Video
     const isDocument = lecture.kind === LectureKind.Document
+    const isLocal = lecture.storageType === StorageType.LOCAL
 
     return (
         <div className="container mx-auto px-4 py-8">
@@ -156,6 +174,7 @@ export default function AdminLecturePreview() {
                 {isVideo && (
                     <VideoSection
                         streamUrl={streamUrl}
+                        sourceType={isLocal ? 'progressive' : 'hls'}
                         signingQueryString={signingQueryString}
                         thumbnailUrl={thumbnailUrl}
                         title={lecture.title}
@@ -176,8 +195,8 @@ export default function AdminLecturePreview() {
                     </div>
                 )}
 
-                {/* Video Processing Section */}
-                {isVideo && (
+                {/* Video Processing Section (HLS変換は S3 保存の動画のみ) */}
+                {isVideo && !isLocal && (
                     <div className="mt-6 bg-white shadow-md rounded-lg p-6">
                         <div className="flex justify-between items-center mb-4">
                             <h2 className="text-xl font-semibold">動画処理</h2>

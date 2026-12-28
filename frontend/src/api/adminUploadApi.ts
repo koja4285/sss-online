@@ -3,6 +3,7 @@ import {
     CompleteMultipartRequest,
     CompleteMultipartResponse,
     DocumentUploadResponse,
+    LocalUploadResponse,
     MultipartUploadInitRequest,
     MultipartUploadInitResponse,
     PartUrlRequest,
@@ -45,6 +46,30 @@ export const abortMultipartUpload = async (
     data: AbortMultipartRequest,
 ): Promise<void> => {
     await apiClient.post(endpoints.adminMultipartAbort, data)
+}
+
+// ローカルストレージ(uploads)へ動画をアップロードする。返却される url を lecture.url に保存する。
+export const uploadLocalVideo = async (
+    file: File,
+    onUploadProgress?: (progress: number) => void,
+): Promise<LocalUploadResponse> => {
+    const formData = new FormData()
+    formData.append('file', file)
+
+    const response = await apiClient.post<LocalUploadResponse>(
+        endpoints.adminUploadLocal,
+        formData,
+        {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            onUploadProgress: (progressEvent) => {
+                if (onUploadProgress && progressEvent.total) {
+                    const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+                    onUploadProgress(percent)
+                }
+            },
+        },
+    )
+    return response.data
 }
 
 export const uploadDocument = async (

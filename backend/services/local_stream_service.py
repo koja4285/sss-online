@@ -6,10 +6,11 @@ uploads ディレクトリの動画を、期限付きセッショントークン
 """
 
 import os
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Iterator
 
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 from jose import ExpiredSignatureError, JWTError, jwt
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,45 @@ from models.user import User
 class LocalStreamService:
     # ログイン用JWTと区別するためのトークン種別
     TOKEN_PURPOSE = "local_stream"
+    # lecture.url (String(200)) に収まるよう、元のファイル名部分を切り詰める長さ
+    MAX_NAME_LENGTH = 100
+
+    async def save_upload(self, file: UploadFile) -> tuple[str, int]:
+        """アップロードされた動画を uploads ディレクトリへチャンク単位で保存する。
+
+        同名ファイルの上書き・取り違えを避けるため、保存名にはUUIDを付与する。
+        サイズ上限を超えた場合は保存途中のファイルを削除して 413 を返す。
+        戻り値は (保存ファイル名, ファイルサイズ)。保存ファイル名を lecture.url に保存し、
+        lecture.storage_type を LOCAL にする。
+        """
+        base_dir = os.path.realpath(settings.local_upload_dir)
+        os.makedirs(base_dir, exist_ok=True)
+
+        # ファイル名のみ採用しパストラバーサルを防ぐ
+        original = os.path.basename((file.filename or "").replace("\\", "/"))
+        root, ext = os.path.splitext(original)
+        stored_name = f"{uuid.uuid4().hex}_{root[: self.MAX_NAME_LENGTH]}{ext}"
+        path = os.path.join(base_dir, stored_name)
+
+        max_size = settings.max_upload_file_size_gb * 1024**3
+        chunk_size = settings.local_stream_chunk_size_kb * 1024
+        size = 0
+        try:
+            with open(path, "wb") as buffer:
+                while chunk := await file.read(chunk_size):
+                    size += len(chunk)
+                    if size > max_size:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"ファイルサイズが大きすぎます。最大{settings.max_upload_file_size_gb}GBまでです",
+                        )
+                    buffer.write(chunk)
+        except BaseException:
+            if os.path.exists(path):
+                os.remove(path)
+            raise
+
+        return stored_name, size
 
     def create_token(self, user_key: str, lecture_key: str) -> str:
         """ユーザー・レクチャーに紐づく期限付きトークンを発行する"""
@@ -78,7 +118,7 @@ class LocalStreamService:
         if not url:
             raise HTTPException(status_code=404, detail="動画URLが設定されていません")
 
-        # "/uploads/xxx.mp4" 形式を想定。ファイル名のみ採用しパストラバーサルを防ぐ
+        # lecture.url は保存ファイル名。念のためファイル名部分のみ採用しパストラバーサルを防ぐ
         filename = os.path.basename(url.replace("\\", "/"))
         base_dir = os.path.realpath(settings.local_upload_dir)
         path = os.path.realpath(os.path.join(base_dir, filename))

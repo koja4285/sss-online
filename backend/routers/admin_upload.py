@@ -1,6 +1,5 @@
 import logging
 import mimetypes
-import os
 from typing import Optional
 
 from auth.auth import require_admin
@@ -22,12 +21,14 @@ from models.upload import (
     CompleteMultipartRequest,
     CompleteMultipartResponse,
     DocumentUploadResponse,
+    LocalUploadResponse,
     MultipartUploadInitRequest,
     MultipartUploadInitResponse,
     MultipartUploadListResponse,
     PartUrlRequest,
     PartUrlResponse,
 )
+from services.local_stream_service import local_stream_service
 from services.s3_multipart_service import s3_multipart_service
 from services.s3_service import s3_service
 from sqlalchemy.orm import Session
@@ -51,42 +52,32 @@ def validate_extension(filename: str, allowed_extensions_csv: str) -> str:
     return file_ext
 
 
-@router.post("/")
+@router.post("/", response_model=LocalUploadResponse)
 async def upload_file(
     file: UploadFile = File(...), current_user: dict = Depends(require_admin)
 ):
-    """Upload file to local storage.
+    """動画をローカルストレージ(uploadsディレクトリ)に保存する
 
-    ローカルテスト専用エンドポイント。
-    テスト・本番環境では POST /admin/upload/video (S3) を使用してください。
+    返却される url を lecture.url に保存すると、ローカル配信
+    (POST /courses/{course_key}/lectures/{lecture_key}/local-stream-session) で再生できる。
     """
     if not file.filename:
-        raise HTTPException(status_code=400, detail="Filename is required")
+        raise HTTPException(status_code=400, detail="ファイル名は必須です")
 
-    filename = file.filename
-    filepath = os.path.join("uploads", filename)
+    if not file.content_type or not file.content_type.startswith("video/"):
+        raise HTTPException(status_code=400, detail="動画ファイルを選択してください")
 
-    # 重複チェック
-    if os.path.exists(filepath):
-        return JSONResponse(
-            content={
-                "filename": filename,
-                "url": f"/uploads/{filename}",
-                "message": "Uploaded successfully",
-            }
-        )
+    validate_extension(file.filename, settings.supported_video_extensions)
 
-    # 保存処理
-    with open(filepath, "wb") as buffer:
-        content = await file.read()
-        buffer.write(content)
+    url, file_size = await local_stream_service.save_upload(file)
 
-    return JSONResponse(
-        content={
-            "filename": filename,
-            "url": f"/uploads/{filename}",
-            "message": "Uploaded successfully",
-        }
+    logger.info(f"Local video uploaded: {url} by user {current_user.user_key}")
+
+    return LocalUploadResponse(
+        filename=file.filename,
+        url=url,
+        file_size=file_size,
+        message="動画のアップロードが完了しました",
     )
 
 

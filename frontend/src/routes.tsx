@@ -1,4 +1,4 @@
-import { Route, RootRoute, createRouter } from '@tanstack/react-router'
+﻿import { Route, RootRoute, createRouter } from '@tanstack/react-router'
 
 // Layouts
 import AdminLayout from './components/layout/AdminLayout'

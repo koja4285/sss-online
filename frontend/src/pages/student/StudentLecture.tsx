@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { toast } from "react-toastify";
-import { LectureKind, LectureProgressResponse, StudentLectureResponse } from "../../types/lectures";
+import { LectureKind, LectureProgressResponse, StorageType, StudentLectureResponse } from "../../types/lectures";
 import { fetchStudentLecture, getLectureProgress, updateStudentLectureStatus } from "../../api/studentLectureApi";
-import { fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
+import { createLocalStreamSession, fetchStreamUrl, fetchThumbnailUrl, fetchDocumentUrl } from "../../api/videoStreamingApi";
 import { ProcessingStatus } from "../../types/videoProcessing";
 import LectureHeader from "../../components/student/lecture/LectureHeader";
 import StudentBottomNav from "../../components/student/StudentBottomNav";
@@ -44,9 +44,27 @@ export default function StudentLecture() {
     }, [lectureKey]);
 
     const lectureKind = lecture?.kind;
+    const storageType = lecture?.storageType;
 
     useEffect(() => {
-        if (lectureKind !== LectureKind.Video) return;
+        if (lectureKind !== LectureKind.Video || !storageType) return;
+
+        // ローカル保存: トークン付きURLを発行して直接再生(HLS変換・サムネイルなし)
+        if (storageType === StorageType.LOCAL) {
+            const loadLocalStream = async () => {
+                setStreamLoading(true);
+                try {
+                    const session = await createLocalStreamSession(courseKey, lectureKey);
+                    setStreamUrl(session.url);
+                } catch {
+                    toast.error("動画の読み込みに失敗しました");
+                } finally {
+                    setStreamLoading(false);
+                }
+            };
+            loadLocalStream();
+            return;
+        }
 
         const loadStreamUrls = async () => {
             setStreamLoading(true);
@@ -79,7 +97,7 @@ export default function StudentLecture() {
             }
         };
         loadStreamUrls();
-    }, [lectureKind, courseKey, lectureKey]);
+    }, [lectureKind, storageType, courseKey, lectureKey]);
 
     useEffect(() => {
         if (lectureKind !== LectureKind.Document) return;
@@ -163,6 +181,7 @@ export default function StudentLecture() {
 
     const isVideo = lecture.kind === LectureKind.Video;
     const isDocument = lecture.kind === LectureKind.Document;
+    const sourceType = lecture.storageType === StorageType.LOCAL ? "progressive" : "hls";
 
     return (
         <div className="min-h-screen bg-background font-body text-on-surface antialiased">
@@ -177,6 +196,7 @@ export default function StudentLecture() {
                         {isVideo && (
                             <VideoSection
                                 streamUrl={streamUrl}
+                                sourceType={sourceType}
                                 signingQueryString={signingQueryString}
                                 thumbnailUrl={thumbnailUrl}
                                 title={lecture.title}
@@ -209,6 +229,7 @@ export default function StudentLecture() {
                     {isVideo && (
                         <VideoSection
                             streamUrl={streamUrl}
+                            sourceType={sourceType}
                             signingQueryString={signingQueryString}
                             thumbnailUrl={thumbnailUrl}
                             title={lecture.title}

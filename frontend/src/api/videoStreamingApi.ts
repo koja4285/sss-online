@@ -1,4 +1,8 @@
-import { HlsStreamResponse, SignedUrlResponse } from '../types/videoProcessing'
+import {
+    HlsStreamResponse,
+    LocalStreamSessionResponse,
+    SignedUrlResponse,
+} from '../types/videoProcessing'
 import { apiClient } from './apiClient'
 import { endpoints } from './endpoints'
 
@@ -30,4 +34,19 @@ export const fetchDocumentUrl = async (
         endpoints.documentUrl(courseKey, lectureKey),
     )
     return response.data
+}
+
+// ローカル(uploads)動画のストリーミングセッションを発行する。
+// バックエンドは相対パスを返すため、<video> が直接読み込めるようAPIのベースURLを付与する。
+export const createLocalStreamSession = async (
+    courseKey: string,
+    lectureKey: string,
+): Promise<LocalStreamSessionResponse> => {
+    const response = await apiClient.post<LocalStreamSessionResponse>(
+        endpoints.localStreamSession(courseKey, lectureKey),
+    )
+    return {
+        ...response.data,
+        url: `${apiClient.defaults.baseURL ?? ''}${response.data.url}`,
+    }
 }

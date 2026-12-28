@@ -71,6 +71,7 @@ def _build_lecture_response(
         course_key=course_key,
         parent_lecture_key=parent_lecture_key,
         url=lecture.url,
+        storage_type=lecture.storage_type,
         file_name=lecture.file_name,
         left=lecture.left,
         right=lecture.right,
